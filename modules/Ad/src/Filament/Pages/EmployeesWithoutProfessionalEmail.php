@@ -82,11 +82,6 @@ final class EmployeesWithoutProfessionalEmail extends Page implements HasTable
                     ->label('Prénom')
                     ->searchable()
                     ->sortable(),
-                TextColumn::make('private_email')
-                    ->label('Email privé')
-                    ->copyable()
-                    ->searchable()
-                    ->sortable(),
             ]);
     }
 }
