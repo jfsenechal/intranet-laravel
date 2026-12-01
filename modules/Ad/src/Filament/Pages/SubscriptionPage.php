@@ -156,6 +156,9 @@ final class SubscriptionPage extends Page implements HasForms
         $this->subscribeForm->fill([
             'email' => auth()->user()?->email,
         ]);
+        $this->unsubscribeForm->fill([
+            'email' => auth()->user()?->email,
+        ]);
     }
 
     private function canSeeSubscribers(): bool
