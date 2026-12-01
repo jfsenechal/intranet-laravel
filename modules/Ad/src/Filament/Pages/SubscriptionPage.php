@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace AcMarche\Ad\Filament\Pages;
 
+use AcMarche\Ad\Enums\RolesEnum;
 use AcMarche\Ad\Models\Subscriber;
 use AcMarche\Ad\Services\SubscriptionException;
 use AcMarche\Ad\Services\SubscriptionService;
+use App\Models\User;
 use BackedEnum;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Concerns\InteractsWithForms;
@@ -15,6 +17,7 @@ use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Support\Facades\Auth;
 use Override;
 
 final class SubscriptionPage extends Page implements HasForms
@@ -36,6 +39,11 @@ final class SubscriptionPage extends Page implements HasForms
 
     #[Override]
     protected string $view = 'ad::filament.pages.subscription';
+
+    public function mount(): void
+    {
+        $this->fillSubscribeFormWithCurrentUserEmail();
+    }
 
     public function getTitle(): string
     {
@@ -85,7 +93,7 @@ final class SubscriptionPage extends Page implements HasForms
             return;
         }
 
-        $this->subscribeForm->fill();
+        $this->fillSubscribeFormWithCurrentUserEmail();
 
         Notification::make()
             ->title('Abonnement enregistré')
@@ -137,7 +145,27 @@ final class SubscriptionPage extends Page implements HasForms
     protected function getViewData(): array
     {
         return [
-            'subscribers' => Subscriber::query()->orderBy('last_name')->orderBy('first_name')->get(),
+            'subscribers' => $this->canSeeSubscribers()
+                ? Subscriber::query()->orderBy('last_name')->orderBy('first_name')->get()
+                : collect(),
         ];
+    }
+
+    private function fillSubscribeFormWithCurrentUserEmail(): void
+    {
+        $this->subscribeForm->fill([
+            'email' => auth()->user()?->email,
+        ]);
+    }
+
+    private function canSeeSubscribers(): bool
+    {
+        $user = Auth::user();
+
+        if (! $user instanceof User) {
+            return false;
+        }
+
+        return $user->isAdministrator() || $user->hasOneOfThisRoles([RolesEnum::ROLE_AD_ADMIN->value]);
     }
 }
