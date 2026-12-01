@@ -64,4 +64,29 @@ return [
             ))),
         ],
     ],
+    /*
+    |--------------------------------------------------------------------------
+    | Guichet citoyen (Publik w.c.s.)
+    |--------------------------------------------------------------------------
+    |
+    | The forms platform where citizens submit their applications. Read through
+    | its API with HTTP Basic auth: the "identifiant d'accès" as username and the
+    | "clé d'accès" as password. Reading submissions needs the API access to hold
+    | the form's receiver role ("Agent traitant - Recrutement" for the
+    | spontaneous application form), otherwise the API answers 403.
+    |
+    */
+    'guichet_citoyen' => [
+        'uri' => env('HRM_GUICHET_CITOYEN_URI', null),
+        'username' => env('HRM_GUICHET_CITOYEN_USERNAME'),
+        'password' => env('HRM_GUICHET_CITOYEN_PASSWORD'),
+        'timeout' => (int) env('HRM_GUICHET_CITOYEN_TIMEOUT', 30),
+        /*
+         * A Filament table re-runs its records() function on every Livewire interaction
+         * (sort, search, filter, page), so the submissions are cached for this many seconds
+         * instead of fetching every page of the list again. Set to 0 to always hit the API.
+         */
+        'cache_ttl' => (int) env('HRM_GUICHET_CITOYEN_CACHE_TTL', 300),
+        'spontaneous_application_form' => env('HRM_GUICHET_CITOYEN_SPONTANEOUS_FORM', 'candidature-spontanee-022025'),
+    ],
 ];

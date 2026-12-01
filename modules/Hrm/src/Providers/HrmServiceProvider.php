@@ -14,6 +14,8 @@ use AcMarche\Hrm\Console\Commands\SmsReminderCommand;
 use AcMarche\Hrm\Console\Commands\SyncEmployeeCommand;
 use AcMarche\Hrm\Console\Commands\WrapRichTextCommand;
 use AcMarche\Hrm\Enums\RolesEnum;
+use AcMarche\Hrm\Services\GuichetCitoyenClient;
+use AcMarche\Hrm\Services\SpontaneousApplicationRepository;
 use App\Models\User;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
@@ -27,6 +29,8 @@ final class HrmServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->registerModuleConfig();
+        $this->app->scoped(GuichetCitoyenClient::class, static fn (): GuichetCitoyenClient => GuichetCitoyenClient::fromConfig());
+        $this->app->scoped(SpontaneousApplicationRepository::class, static fn (): SpontaneousApplicationRepository => SpontaneousApplicationRepository::fromConfig());
     }
 
     public function boot(): void

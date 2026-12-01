@@ -1,0 +1,76 @@
+<?php
+
+declare(strict_types=1);
+
+use AcMarche\Hrm\Exceptions\GuichetCitoyenException;
+use AcMarche\Hrm\Services\GuichetCitoyenClient;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
+
+beforeEach(function (): void {
+    config()->set('hrm.guichet_citoyen', [
+        'uri' => 'https://guichet.test',
+        'username' => 'api-user',
+        'password' => 'api-key',
+        'timeout' => 5,
+        'spontaneous_application_form' => 'candidature-spontanee',
+    ]);
+});
+
+/**
+ * @return array<string, mixed>
+ */
+function guichetSubmission(int $id): array
+{
+    return [
+        'id' => $id,
+        'receipt_time' => '2026-11-20T10:00:00',
+        'url' => "https://guichet.test/backoffice/candidature-spontanee/{$id}/",
+        'fields' => ['nom' => "Candidat {$id}"],
+    ];
+}
+
+it('sends the access credentials as HTTP Basic auth', function (): void {
+    Http::fake(['guichet.test/api/formdefs/*' => Http::response(['err' => 0, 'data' => [['slug' => 'candidature-spontanee']]])]);
+
+    $forms = GuichetCitoyenClient::fromConfig()->formDefinitions();
+
+    expect($forms)->toBe([['slug' => 'candidature-spontanee']]);
+    Http::assertSent(fn (Request $request): bool => $request->hasHeader('Authorization', 'Basic '.base64_encode('api-user:api-key')));
+});
+
+it('walks every page of the spontaneous applications', function (): void {
+    $firstPage = array_map(guichetSubmission(...), range(1, GuichetCitoyenClient::PAGE_SIZE));
+
+    Http::fake(fn (Request $request) => Http::response([
+        'err' => 0,
+        'data' => (int) $request['offset'] === 0 ? $firstPage : [guichetSubmission(101)],
+    ]));
+
+    $applications = GuichetCitoyenClient::fromConfig()->spontaneousApplications(['filter' => 'pending']);
+
+    expect($applications)->toHaveCount(GuichetCitoyenClient::PAGE_SIZE + 1);
+    Http::assertSentCount(2);
+    Http::assertSent(fn (Request $request): bool => str_starts_with($request->url(), 'https://guichet.test/api/forms/candidature-spontanee/list?')
+        && $request['include-fields'] === 'on'
+        && $request['filter'] === 'pending');
+});
+
+it('explains a missing role when the platform answers 403', function (): void {
+    Http::fake(['*' => Http::response(
+        ['err' => 1, 'err_class' => 'Access denied', 'err_code' => 'access-denied', 'err_desc' => 'Rôles insuffisants.'],
+        403,
+    )]);
+
+    expect(fn (): array => GuichetCitoyenClient::fromConfig()->spontaneousApplications())
+        ->toThrow(GuichetCitoyenException::class, "n'a pas le rôle requis sur ce formulaire: Rôles insuffisants.");
+});
+
+it('refuses to call the platform without credentials', function (): void {
+    config()->set('hrm.guichet_citoyen.password', null);
+    Http::fake();
+
+    expect(fn (): array => GuichetCitoyenClient::fromConfig()->formDefinitions())
+        ->toThrow(GuichetCitoyenException::class, "n'est pas configuré");
+    Http::assertNothingSent();
+});

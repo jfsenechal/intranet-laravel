@@ -1,0 +1,2102 @@
+ ▐▛███▛█   Claude Code v2.1.333
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   /var/www/intranet-laravel
+
+
+❯ /clear                                                                        
+
+❯ je voudrais utiliser l'api mais je n'y comprends rien, regarde la doc dans    
+  data/api.txt                                                                  
+
+  Read 1 file, ran 1 shell command (ctrl+o to expand)
+
+● web-fetch(Read w.c.s. API docs)
+  ⎿  Received 148 bytes
+
+› Message from web-fetch
+  # Rapport : API démarches et fiches (w.c.s.), documentation Publik
+
+  Sources lues :
+  - https://doc-publik.entrouvert.com/dev/wcs/api-webservices/ (page d'accueil
+  de la section)
+  - https://doc-publik.entrouvert.com/dev/wcs/api-webservices/authentification/
+  - https://doc-publik.entrouvert.com/dev/wcs/api-webservices/acces-aux-listes-e
+  t-schemas-de-donnees/
+  - https://doc-publik.entrouvert.com/dev/wcs/api-webservices/recuperation-des-d
+  onnees-d-un-formulaire/
+  - https://doc-publik.entrouvert.com/dev/wcs/api-webservices/completion-et-modi
+  fication-d-un-formulaire/
+  - https://doc-publik.entrouvert.com/dev/wcs/api-webservices/recuperation-des-d
+  onnees-d-un-utilisateur/
+
+  Non lues : « Traitement d'un formulaire », « Gestion des fiches » (les
+  endpoints « cartes »), « Accès à des référentiels externe ». Je n'ai pas de
+  contenu sur ces pages.
+
+  Remarque sur les exemples de code : la règle de citation limite à 125
+  caractères les extraits reproduits depuis cette source. Je ne peux donc pas
+  recopier verbatim les blocs de code Python, PHP et Bash. Je décris
+  l'algorithme et je cite seulement de courts fragments. Le texte complet se
+  trouve à la section « Exemples d'implémentation de l'algorithme de signature »
+  de la page Authentification.
+
+  ---
+
+  ## 1) Authentification
+
+  ### Création de l'accès
+  Les accès se créent dans Authentic (module de gestion d'identités), bouton «
+  Clients d'API ». Champs principaux :
+  - **Identifiant** : nom d'utilisateur pour le HTTP Basic, ou valeur du
+  paramètre `orig` pour la signature.
+  - **Mot de passe** : mot de passe pour le HTTP Basic (la « clé d'accès »).
+  - **Collectivité** (en multi-collectivités), **Rôles** obtenus lors de l'usage
+  de l'accès.
+  - Pour la signature, la clé partagée est la « clé de signature », saisie à la
+  création de l'accès. Le fichier `site-options.cfg` (section `[api-secrets]`)
+  est déconseillé car il ne permet pas de préciser les rôles.
+
+  Il est conseillé de créer des « rôles techniques » réservés aux API.
+
+  ### Option A : HTTP Basic
+  Identifiant d'accès comme utilisateur, clé d'accès comme mot de passe. La doc
+  précise que `/api/user/forms` ne fonctionne pas en HTTP Basic et demande la
+  signature.
+
+  ### Option B : signature de l'URL (HMAC)
+  La doc indique que cette méthode sert surtout aux appels internes à Publik et
+  qu'elle est historique. Pour une application tierce, la doc recommande les
+  clients d'API.
+
+  **Algorithme :**
+  - Le HMAC est calculé sur la query string encodée complète. On retire d'abord
+  les paramètres terminaux `algo`, `timestamp`, `nonce`, `orig` et `signature`
+  s'ils sont présents.
+  - Formule de la doc : `BASE64(HMAC-HASH(query_string +
+  '&algo=HASH&timestamp=...&nonce=...&orig=...', clé))`, la clé étant la clé de
+  signature.
+  - Les paramètres ajoutés à la fin sont dans cet ordre : `algo`, `timestamp`,
+  `nonce`, `orig`, puis `signature`.
+  - URL finale : `qs_initial&algo=algo&timestamp=timestamp&nonce=nonce&orig=orig
+  &signature=signature`.
+
+  **Paramètres :**
+  - `algo` : `sha1`, `sha256` ou `sha512`. La doc recommande `sha256`
+  (référentiel RGS). Une autre valeur n'est pas définie.
+  - `timestamp` : date GMT au format ISO 8601, précision à la seconde, par
+  exemple `2012-04-04T12:34:00Z`.
+  - `nonce` : aléa, typiquement la représentation hexadécimale d'un nombre
+  pseudo-aléatoire de 128 bits.
+  - `orig` : chaîne identifiant l'émetteur (l'identifiant d'accès).
+  - `signature` : `BASE64` du HMAC. Le résultat est ensuite encodé pour l'URL
+  (les caractères `+`, `/` et `=` doivent être encodés).
+
+  Les exemples de la doc couvrent Python (`sign_url`, `sign_query`,
+  `sign_string`), PHP (`sign_url` avec `hash_hmac` et `random_bytes`) et Bash
+  (`openssl dgst -sha256 -hmac`, avec une fonction `rawurlencode`). Dans le
+  Python, `orig` n'est ajouté que s'il n'est pas `None`.
+
+  ### Désignation de l'usager
+  Si l'accès ne donne pas de rôle spécifique, ou pour les appels concernant un
+  usager précis (par exemple ses demandes en cours), on ajoute à la query string
+  :
+  - `email` : adresse électronique de l'usager, ou
+  - `NameID` : NameID SAML de l'usager.
+
+  ---
+
+  ## 2) Endpoints principaux
+
+  Tous les appels sont en HTTPS et en JSON.
+
+  ### Liste des démarches (formulaires)
+  - `GET /api/formdefs/` : formulaires accessibles à l'utilisateur. Paramètres :
+    - `backoffice-submission=on` : formulaires accessibles en saisie backoffice.
+    - `include-count=on` : ajoute une clé `count`, indice de « popularité » qui
+  pondère les demandes récentes (pas un décompte exact).
+    - `include-disabled=on` : inclut les formulaires désactivés.
+    - Compatibilité : même information à la racine du site avec `Accept:
+  application/json`, ou à l'URL `/json`.
+  - Réponse : tableau d'objets avec `url`, `title`, `slug`,
+  `authentication_required`, `redirection`, `description`, `keywords`,
+  `category`, `category_slug`.
+  - `GET /api/categories/` : catégories. `full=on` ajoute la clé `forms` pour
+  chaque catégorie. Réponse : `{"data": [{"url", "slug", "title",
+  "description"}]}`.
+  - `GET /api/categories/<slug>/formdefs/` : formulaires d'une catégorie.
+  Accepte `?backoffice-submission=on`.
+  - `GET /api/formdefs/<slug>/schema` : schéma du formulaire (champs `varname`,
+  types, statuts du workflow). Appel obligatoirement signé ou fait avec un accès
+  ayant les rôles de gestion du formulaire. Compatibilité :
+  `/<url-publique>/schema`.
+
+  ### Liste des demandes d'un formulaire (synchronisation)
+  - `GET /api/forms/<slug>/list` : par défaut, renvoie seulement `id`,
+  `receipt_time`, `last_update_time` et `url`.
+    - `response_type=dict` : renvoie `{"err": 0, "count": N, "data": [...]}`.
+  Sans ce paramètre, la réponse est directement le tableau.
+    - Exemple de la doc : `GET
+  https://www.example.net/api/forms/inscriptions/list?response_type=dict`
+
+  **Filtres :**
+  - Statut : `filter=pending` (non terminées), `filter=done` (terminées),
+  `filter=open`, `filter=<nom du statut>` ou `filter=<id du statut>`,
+  `filter=waiting&include-own=true` (action de l'usager connecté en attente).
+  - Contenu, par nom de variable : `filter-<varname>=valeur`, avec opérateur
+  `filter-<varname>-operator=...`.
+    - Opérateurs : `eq`, `ne`, `lt`, `lte`, `gt`, `gte`, `between`, `absent`,
+  `existing`, `in`, `not_in`, `icontains`, `is_today`, `is_tomorrow`,
+  `is_yesterday`, `is_this_week`.
+    - Valeurs multiples (`in`, `not_in`, `between`) séparées par `|`. Exemple :
+  `filter-event=2025-01-01|2025-12-31&filter-event-operator=between`.
+  - Dates de dépôt : `filter-start=on&filter-start-value=2020-01-03`,
+  `filter-end=on&filter-end-value=...`.
+  - Dates de modification :
+  `filter-start-mtime=on&filter-start-mtime-value=...`,
+  `filter-end-mtime=on&filter-end-mtime-value=...`.
+  - Usager : `filter-user-uuid=XYZ`. Fonction de l'usager :
+  `filter-user-function=_mandataire&filter-user-uuid=XYZ`.
+  - Agent ayant fait la saisie backoffice : `filter-submission-agent-uuid=XYZ`.
+
+  **Contenu :**
+  - `full=on` : données complètes, y compris le cycle de vie (les champs de type
+  Fichier ne sont pas exportés).
+  - `include-fields=on` : seulement le contenu des champs. La doc le recommande
+  souvent à la place de `full=on`.
+  - `include-actions=on|off` : liste des actions globales et déclencheurs de
+  sauts automatiques accessibles à l'utilisateur.
+
+  **Pagination :** `offset` et `limit`, par exemple `?offset=0&limit=100` puis
+  `?offset=100&limit=100`. La doc ne donne pas de maximum.
+
+  **Anonymisation :** `anonymise` (accepté par la liste et le pull) renvoie des
+  données anonymisées, avec un contrôle d'accès simplifié à une signature simple
+  (pas d'identifiant d'usager nécessaire). `include-anonymised=on|off` inclut
+  ou non les demandes anonymisées dans la liste.
+
+  ### Détail d'une demande (pull)
+  - `GET /api/forms/<slug>/<id>/` (par exemple `GET
+  https://www.example.net/api/forms/newsletter/16/`). Accepte
+  `response_type=dict` et `anonymise`.
+
+  Structure de la réponse, résumée :
+  - `id`, `receipt_time`, `last_update_time`
+  - `fields` : seulement les champs ayant un nom de variable, par exemple
+  `{"email": ..., "nom": ..., "prenom": ...}`
+  - `geolocations` : par exemple `base` avec `lat` et `lon`
+  - `user` : `id`, `name`
+  - `workflow` : `status` (`id`, `name`, `endpoint`) et `data` (résultats de web
+  services, par exemple `creation_status`)
+  - `roles` : séries `_receiver`, `concerned` (rôles concernés) et `actions`
+  (rôles pouvant agir)
+  - `submission` : `backoffice` (booléen) et `channel`
+  - `evolution` : historique des transitions. Chaque entrée a `status`, `time`,
+  `user` et un `parts` optionnel (commentaires, erreurs de web service)
+
+  Format des champs :
+  - Champs texte, texte long, courriel : chaîne.
+  - Fichier : `{"filename", "content_type", "content" (base64), "url"}`.
+  - Bloc de champs : `livres` (texte), `livres_digests` (liste de résumés),
+  `livres_raw` (liste de dictionnaires).
+
+  ### Toutes les demandes de la plateforme
+  - `GET /api/forms/` : demandes de tous les types. Les filtres de backoffice
+  s'appliquent, par exemple `?status=done`. `full` et `anonymise` ne sont pas
+  pris en charge.
+  - `GET /api/forms/<slug>/geojson` et `GET /api/forms/geojson` : données
+  géolocalisées au format GeoJSON. Les filtres s'appliquent aussi.
+
+  ### Code de suivi
+  - `GET /api/code/<code>` : renvoie `url` et `load_url`. Réservé aux usages
+  internes avec signature. Renvoie 404 si le code n'existe pas. La doc demande
+  d'utiliser `load_url` immédiatement, sans la stocker.
+
+  ### Demandes et brouillons d'un usager
+  - `GET /api/users/uuid/forms` (aussi cité `/api/user/forms`, qui ne marche pas
+  en HTTP Basic). Réponse `{"err": 0, "data": [...]}`. Chaque élément contient
+  notamment `category_id`, `category_name`, `datetime`, `form_name`,
+  `form_slug`, `form_number`, `form_receipt_date`, `form_status`,
+  `form_status_is_endpoint`, `form_uri`, `form_url`, `form_url_backoffice`,
+  `title`, `url`.
+    - `full=on` renvoie des données plus complètes. `include-drafts=true` inclut
+  les brouillons.
+    - `filter-user-uuid=` s'applique aussi aux listes de demandes et de fiches.
+  - `GET /api/users/uuid/drafts` (l'exemple de la doc écrit
+  `/api/user/uuid/drafts`). Réponse : `data` avec `datetime`, `name`, `title`,
+  `url`.
+
+  ### Soumission d'un formulaire (complétion)
+  - `POST /api/formdefs/<slug>/submit` : corps JSON.
+    - `data` (obligatoire) : dictionnaire `varname` → valeur.
+    - `meta` (optionnel) : `draft` (true pour brouillon),
+  `backoffice-submission` (true pour saisie backoffice).
+    - `context` (optionnel) : `channel`, `thumbnail_url`, `user_id`, `comments`.
+    - `user` (optionnel) : `NameID` (UUID) ou `email` pour rattacher à un usager
+  existant.
+  - Réponse : `{"err": 0, "data": {"id": "1"}}`.
+  - Exemple de la doc : formulaire newsletter avec `prenom`, `nom`, `email` et
+  `user: {email}`.
+
+  Formats attendus :
+  - Liste simple : chaîne prise dans la liste. Liste à choix multiples : tableau
+  de chaînes.
+  - Liste avec source de données : identifiant de l'option (`"varname": "1"`),
+  ou libellé avec `varname_raw` (identifiant) et éventuellement
+  `varname_structured` (objet `id`, `text` et autres clés).
+  - Date : chaîne ISO 8601 `YYYY-MM-DD`.
+  - Fichier : `{"filename", "content"}` avec `content` en base64.
+  - Carte : `{"lat", "lon"}` en décimal.
+  - Bloc de champs : liste de dictionnaires, par exemple `[{"article": "Pomme",
+  "quantite": "2"}, ...]`.
+  - La doc précise qu'il n'y a aucune vérification du format des données, et que
+  contraintes de validation et conditions d'affichage ne sont pas appliquées.
+
+  ### Modification d'une demande
+  - `POST /api/forms/<slug>/<id>/` avec `{"data": {...}}`. Seuls les champs
+  présents sont modifiés. Réponse `{"err": 0}`.
+  - Le formulaire doit avoir une action de workflow de type « Édition ».
+
+  ### Mode push
+  Le workflow peut être configuré pour envoyer en POST un document JSON de la
+  demande vers une URL tierce. L'application peut répondre avec un objet JSON,
+  enregistré dans `workflow.data`.
+
+  ---
+
+  ## 3) Remarques importantes
+
+  - **Droits :** l'accès doit avoir les rôles nécessaires sur la démarche. La
+  doc recommande un « rôle technique » dédié, attaché à la démarche et à l'accès
+  API. Sans rôle, il faut désigner un usager (`email` ou `NameID`). Le schéma
+  exige une signature ou un accès avec les rôles de gestion. La modification
+  exige une action « Édition ». La doc précise qu'il faut « disposer des
+  autorisations nécessaires » pour lire les données d'un formulaire.
+  - **Authentification :** HTTP Basic est la voie simple. La signature est
+  décrite comme historique, mais reste nécessaire pour `/api/user/forms` et
+  certains endpoints (schéma, code de suivi).
+  - **Limites de débit :** la doc ne mentionne ni quota ni limite de débit. La
+  pagination (`offset`/`limit`) est le seul mécanisme décrit pour gros volumes.
+  - **Incohérences de la doc :** `/api/user/forms` et `/api/users/uuid/forms`
+  sont tous deux cités. `/api/user/uuid/drafts` apparaît dans l'exemple, alors
+  que le titre indique `/api/users/uuid/drafts`. Le texte de l'exemple JSON de
+  l'endpoint des demandes d'un usager contient aussi des guillemets mal placés.
+  - **Dates de mise à jour** des pages lues : 04/08/2026 (plusieurs pages),
+  15/09/2026 (authentification), 15/10/2026 (récupération des données d'un
+  formulaire).
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● J'ai lu le fichier : il contient juste un lien vers la doc Publik (w.c.s.,
+  utilisé par iMio pour le Guichet citoyen) et un identifiant et une clé
+  d'accès. J'ai lu la doc et j'ai fait deux appels de test en lecture seule sur
+  votre plateforme.
+
+  Ce que c'est
+
+  Votre site de formulaires https://marche-formulaires.guichet-citoyen.be/ a une
+  API JSON. Vous appelez une URL en HTTPS avec votre identifiant et votre clé,
+  et vous recevez du JSON.
+
+  Authentification
+
+  Utilisez le HTTP Basic : l'identifiant d'accès (ia.teleservices) sert de nom
+  d'utilisateur et la clé d'accès sert de mot de passe. La doc décrit aussi une
+  méthode par signature HMAC, mais elle la présente comme historique. Vous n'en
+  avez pas besoin pour l'instant.
+
+  Les endpoints utiles
+
+  ┌────────────┬─────────────────────────────────────────────────────────────┐
+  │   Besoin   │                            Appel                            │
+  ├────────────┼─────────────────────────────────────────────────────────────┤
+  │ Liste des  │ GET /api/formdefs/                                          │
+  │ démarches  │                                                             │
+  ├────────────┼─────────────────────────────────────────────────────────────┤
+  │ Catégories │ GET /api/categories/                                        │
+  ├────────────┼─────────────────────────────────────────────────────────────┤
+  │ Champs     │                                                             │
+  │ d'une      │ GET /api/formdefs/<slug>/schema                             │
+  │ démarche   │                                                             │
+  ├────────────┼─────────────────────────────────────────────────────────────┤
+  │ Demandes   │                                                             │
+  │ déposées   │ GET /api/forms/<slug>/list?response_type=dict&limit=100&off │
+  │ pour une   │ set=0                                                       │
+  │ démarche   │                                                             │
+  ├────────────┼─────────────────────────────────────────────────────────────┤
+  │ Détail     │                                                             │
+  │ d'une      │ GET /api/forms/<slug>/<id>/                                 │
+  │ demande    │                                                             │
+  ├────────────┼─────────────────────────────────────────────────────────────┤
+  │ Déposer    │                                                             │
+  │ une        │ POST /api/formdefs/<slug>/submit avec {"data": {...}}       │
+  │ demande    │                                                             │
+  └────────────┴─────────────────────────────────────────────────────────────┘
+
+  Options utiles sur /list :
+  - filter=pending ou filter=done : demandes en cours ou terminées.
+  - filter-start=on&filter-start-value=2026-01-01 : demandes déposées à partir
+    d'une date.
+  - include-fields=on : ajoute le contenu des champs.
+  - full=on : ajoute tout, y compris l'historique.
+
+  Résultat des tests
+
+  1. La liste des démarches fonctionne (réponse 200) : 67 démarches, par exemple
+     demande-acte-de-naissance ou candidature-spontanee-022025.
+  2. La lecture des demandes est refusée (réponse 403, « Rôles insuffisants »).
+     L'accès fonctionne, mais aucun rôle ne l'autorise à voir les demandes. Il
+     faut demander à iMio, ou à l'administrateur de la plateforme, d'attribuer à
+     l'accès ia.teleservices un rôle (par exemple un « rôle technique API »)
+     qui a des droits sur les démarches voulues.
+
+  Pour tester vous-même :
+  curl -u 'ia.teleservices:LA_CLE'
+  'https://marche-formulaires.guichet-citoyen.be/api/formdefs/'
+
+  Dans Laravel, ça se fait avec Http::withBasicAuth($id, $cle)->get(...). Mettez
+  l'identifiant et la clé dans le .env, pas dans le code. Le fichier
+  data/api.txt est bien ignoré par git, donc la clé n'est pas commitée.
+
+  Que voulez-vous faire avec l'API (récupérer les demandes, en déposer, autre
+  chose) ? Je peux ensuite écrire le client Laravel correspondant.
+
+✻ Cogitated for 1m 31s · done 13:40
+
+❯ récupérer les demandes, crée le client Laravel je voudrais les données de     
+  candidature-spontanee-022025                                                  
+  ⎿  ⧉ Selected 1 lines from data/liste.json in PhpStorm
+
+  Listed 3 directories, ran 2 shell commands (ctrl+o to expand)
+
+● Je n'ai pas encore les droits pour lire les demandes, mais le rôle manquant à
+  l'accès est identifié. J'écris maintenant le client Laravel du module Hrm,
+  calqué sur le client ISSEP existant. · summary
+
+  Read 1 file, listed 1 directory (ctrl+o to expand)
+
+● Bash(python3 - <<'EOF'
+      p='modules/Hrm/config/hrm.php'…)
+  ⎿   .env.example               |  3 +++
+      modules/Hrm/config/hrm.php | 19 +++++++++++++++++++
+      2 files changed, 22 insertions(+)
+  ⎿  Updated modules/Hrm/config/hrm.php +19
+      64              ))),
+      65          ],
+      66      ],
+      67 +    /*                                                         
+      68 +    |----------------------------------------------------------
+         +----------------                                               
+      69 +    | Guichet citoyen (Publik w.c.s.)                          
+      70 +    |----------------------------------------------------------
+         +----------------                                               
+      71 +    |                                                          
+      72 +    | The forms platform where citizens submit their applicatio
+         +ns. Read through                                               
+      73 +    | its API with HTTP Basic auth: the "identifiant d'accès" a
+         +s username and the                                             
+      74 +    | "clé d'accès" as password. Reading submissions needs the 
+         +API access to hold                                             
+      75 +    | the form's receiver role ("Agent traitant - Recrutement" 
+         +for the                                                        
+      76 +    | spontaneous application form), otherwise the API answers 
+         +403.                                                           
+      77 +    |                                                          
+      78 +    */                                                         
+      79 +    'guichet_citoyen' => [                                     
+      80 +        'uri' => env('HRM_GUICHET_CITOYEN_URI', 'https://marche
+         +-formulaires.guichet-citoyen.be'),                             
+      81 +        'username' => env('HRM_GUICHET_CITOYEN_USERNAME'),     
+      82 +        'password' => env('HRM_GUICHET_CITOYEN_PASSWORD'),     
+      83 +        'timeout' => (int) env('HRM_GUICHET_CITOYEN_TIMEOUT', 3
+         +0),                                                            
+      84 +        'spontaneous_application_form' => env('HRM_GUICHET_CITO
+         +YEN_SPONTANEOUS_FORM', 'candidature-spontanee-022025'),        
+      85 +    ],                                                         
+      86  ];
+  ⎿  Updated .env.example +3
+      184  DB_HRM_DATABASE=grh_all
+      185  DB_HRM_USERNAME=
+      186  DB_HRM_PASSWORD=
+      187 +HRM_GUICHET_CITOYEN_URI=https://marche-formulaires.guichet-cit
+          +oyen.be                                                       
+      188 +HRM_GUICHET_CITOYEN_USERNAME=                                 
+      189 +HRM_GUICHET_CITOYEN_PASSWORD=                                 
+      190 
+      191  # Indicateur Module Database
+      192  DB_COURRIER_HOST=127.0.0.1
+
+● Bash(mkdir -p modules/Hrm/src/Exceptions && cat >
+      modules/Hrm/src/Exceptions/GuichetCitoyenException.php <<'EOF'
+      <?php…)
+  ⎿  diff --git a/modules/Hrm/src/Providers/HrmServiceProvider.php b/module
+     s/Hrm/src/Providers/HrmServiceProvider.php
+     index b9c500cb..1131d17d 100644
+     … +29 lines (ctrl+o to expand)
+  ⎿  Created modules/Hrm/src/Services/GuichetCitoyenClient.php +197
+        1 +<?php                                                         
+        2 +                                                              
+        3 +declare(strict_types=1);                                      
+        4 +                                                              
+        5 +namespace AcMarche\Hrm\Services;                              
+        6 +                                                              
+        7 +use AcMarche\Hrm\Exceptions\GuichetCitoyenException;          
+        8 +use Illuminate\Http\Client\ConnectionException;               
+        9 +use Illuminate\Http\Client\Response;                          
+       10 +use Illuminate\Support\Facades\Http;                          
+       11 +                                                              
+       12 +/**                                                           
+       13 + * Read access to the Guichet citoyen forms platform (Publik w
+          +.c.s.), authenticated with                                    
+       14 + * HTTP Basic: the "identifiant d'accès" as username and the "
+          +clé d'accès" as password.                                     
+       15 + *                                                            
+       16 + * @see https://doc-publik.entrouvert.com/dev/wcs/api-webservi
+          +ces/                                                          
+       17 + */                                                           
+       18 +final readonly class GuichetCitoyenClient                     
+       19 +{                                                             
+       20 +    /**                                                       
+       21 +     * Page size used when walking a whole submission list.   
+       22 +     */                                                       
+       23 +    public const PAGE_SIZE = 100;                             
+       24 +                                                              
+       25 +    public function __construct(                              
+       26 +        private string $baseUri,                              
+       27 +        private ?string $username,                            
+       28 +        private ?string $password,                            
+       29 +        private int $timeout,                                 
+       30 +        private string $spontaneousApplicationForm,           
+       31 +    ) {}                                                      
+       32 +                                                              
+       33 +    public static function fromConfig(): self                 
+       34 +    {                                                         
+       35 +        return new self(                                      
+       36 +            baseUri: mb_rtrim((string) config('hrm.guichet_cit
+          +oyen.uri'), '/'),                                             
+       37 +            username: config('hrm.guichet_citoyen.username'), 
+       38 +            password: config('hrm.guichet_citoyen.password'), 
+       39 +            timeout: (int) config('hrm.guichet_citoyen.timeout
+          +', 30),                                                       
+       40 +            spontaneousApplicationForm: (string) config('hrm.g
+          +uichet_citoyen.spontaneous_application_form'),                
+     … +157 lines (ctrl+o to expand)
+  ⎿  Created
+     modules/Hrm/src/Console/Commands/SpontaneousApplicationsCommand.php
+     +55
+       1 +<?php                                                          
+       2 +                                                               
+       3 +declare(strict_types=1);                                       
+       4 +                                                               
+       5 +namespace AcMarche\Hrm\Console\Commands;                       
+       6 +                                                               
+       7 +use AcMarche\Hrm\Exceptions\GuichetCitoyenException;           
+       8 +use AcMarche\Hrm\Services\GuichetCitoyenClient;                
+       9 +use Illuminate\Console\Command;                                
+      10 +use Symfony\Component\Console\Command\Command as SfCommand;    
+      11 +                                                               
+      12 +final class SpontaneousApplicationsCommand extends Command     
+      13 +{                                                              
+      14 +    protected $signature = 'hrm:spontaneous-applications       
+      15 +                            {--since= : Only applications submi
+         +tted from this date (Y-m-d)}                                   
+      16 +                            {--json : Print the raw submissions
+         + as JSON}';                                                    
+      17 +                                                               
+      18 +    protected $description = 'List the spontaneous applications
+         + submitted on the Guichet citoyen';                            
+      19 +                                                               
+      20 +    public function handle(GuichetCitoyenClient $client): int  
+      21 +    {                                                          
+      22 +        $filters = [];                                         
+      23 +        if (filled($since = $this->option('since'))) {         
+      24 +            $filters = ['filter-start' => 'on', 'filter-start-v
+         +alue' => (string) $since];                                     
+      25 +        }                                                      
+      26 +                                                               
+      27 +        try {                                                  
+      28 +            $applications = $client->spontaneousApplications($f
+         +ilters);                                                       
+      29 +        } catch (GuichetCitoyenException $guichetCitoyenExcepti
+         +on) {                                                          
+      30 +            $this->error($guichetCitoyenException->getMessage()
+         +);                                                             
+      31 +                                                               
+      32 +            return SfCommand::FAILURE;                         
+      33 +        }                                                      
+      34 +                                                               
+      35 +        if ($this->option('json')) {                           
+      36 +            $this->line((string) json_encode($applications, JSO
+         +N_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHE
+         +S));                                                           
+      37 +                                                               
+      38 +            return SfCommand::SUCCESS;                         
+      39 +        }                                                      
+      40 +                                                               
+     … +15 lines (ctrl+o to expand)
+  ⎿  Created modules/Hrm/src/Exceptions/GuichetCitoyenException.php +13
+       1 +<?php                                                          
+       2 +                                                               
+       3 +declare(strict_types=1);                                       
+       4 +                                                               
+       5 +namespace AcMarche\Hrm\Exceptions;                             
+       6 +                                                               
+       7 +use RuntimeException;                                          
+       8 +                                                               
+       9 +/**                                                            
+      10 + * Any failure to obtain usable data from the Guichet citoyen A
+         +PI: unreachable host,                                          
+      11 + * HTTP error (a missing role answers 403 "Rôles insuffisants")
+         +, or an error payload.                                         
+      12 + */                                                            
+      13 +final class GuichetCitoyenException extends RuntimeException {}
+  ⎿  Updated modules/Hrm/src/Providers/HrmServiceProvider.php +4
+      11  use AcMarche\Hrm\Console\Commands\RelocateUploadedFilesCommand;
+      12  use AcMarche\Hrm\Console\Commands\ReminderCommand;
+      13  use AcMarche\Hrm\Console\Commands\SmsReminderCommand;
+      14 +use AcMarche\Hrm\Console\Commands\SpontaneousApplicationsComman
+         +d;                                                             
+      15  use AcMarche\Hrm\Console\Commands\SyncEmployeeCommand;
+      16  use AcMarche\Hrm\Console\Commands\WrapRichTextCommand;
+      17  use AcMarche\Hrm\Enums\RolesEnum;
+      18 +use AcMarche\Hrm\Services\GuichetCitoyenClient;                
+      19  use App\Models\User;
+      20  use Illuminate\Support\Facades\Gate;
+      21  use Illuminate\Support\ServiceProvider;
+     ...
+      29      public function register(): void
+      30      {
+      31          $this->registerModuleConfig();
+      32 +        $this->app->scoped(GuichetCitoyenClient::class, static 
+         +fn (): GuichetCitoyenClient => GuichetCitoyenClient::fromConfig
+         +());                                                           
+      33      }
+      34 
+      35      public function boot(): void
+     ...
+      43                  RelocateUploadedFilesCommand::class,
+      44                  ReminderCommand::class,
+      45                  SmsReminderCommand::class,
+      46 +                SpontaneousApplicationsCommand::class,         
+      47                  SyncEmployeeCommand::class,
+      48                  WrapRichTextCommand::class,
+      49              ]);
+
+● Now the tests, then a run against the real API.
+
+● Bash(cat > modules/Hrm/tests/Feature/Services/GuichetCitoyenClientTest.php
+      <<'EOF'
+      <?php…)
+  ⎿  {"tool":"pint","result":"passed"}{"tool":"pest","result":"failed","tes
+     ts":4,"passed":3,"assertions":8,"duration_ms":1322,"failed":1,"failure
+     s":[{"test":"P\\Modules\\Hrm\\tests\\Feature\\Services\\GuichetCitoyen
+     … +4 lines (ctrl+o to expand)
+  ⎿  Created
+     modules/Hrm/tests/Feature/Services/GuichetCitoyenClientTest.php +76
+       1 +<?php                                                          
+       2 +                                                               
+       3 +declare(strict_types=1);                                       
+       4 +                                                               
+       5 +use AcMarche\Hrm\Exceptions\GuichetCitoyenException;           
+       6 +use AcMarche\Hrm\Services\GuichetCitoyenClient;                
+       7 +use Illuminate\Http\Client\Request;                            
+       8 +use Illuminate\Support\Facades\Http;                           
+       9 +                                                               
+      10 +beforeEach(function (): void {                                 
+      11 +    config()->set('hrm.guichet_citoyen', [                     
+      12 +        'uri' => 'https://guichet.test',                       
+      13 +        'username' => 'api-user',                              
+      14 +        'password' => 'api-key',                               
+      15 +        'timeout' => 5,                                        
+      16 +        'spontaneous_application_form' => 'candidature-spontane
+         +e',                                                            
+      17 +    ]);                                                        
+      18 +});                                                            
+      19 +                                                               
+      20 +/**                                                            
+      21 + * @return array<string, mixed>                                
+      22 + */                                                            
+      23 +function guichetSubmission(int $id): array                     
+      24 +{                                                              
+      25 +    return [                                                   
+      26 +        'id' => $id,                                           
+      27 +        'receipt_time' => '2026-11-20T10:00:00',               
+      28 +        'url' => "https://guichet.test/backoffice/candidature-s
+         +pontanee/{$id}/",                                              
+      29 +        'fields' => ['nom' => "Candidat {$id}"],               
+      30 +    ];                                                         
+      31 +}                                                              
+      32 +                                                               
+      33 +it('sends the access credentials as HTTP Basic auth', function 
+         +(): void {                                                     
+      34 +    Http::fake(['guichet.test/api/formdefs/*' => Http::response
+         +(['err' => 0, 'data' => [['slug' => 'candidature-spontanee']]])
+         +]);                                                            
+      35 +                                                               
+      36 +    $forms = GuichetCitoyenClient::fromConfig()->formDefinition
+         +s();                                                           
+      37 +                                                               
+      38 +    expect($forms)->toBe([['slug' => 'candidature-spontanee']])
+         +;                                                              
+      39 +    Http::assertSent(fn (Request $request): bool => $request->h
+         +asHeader('Authorization', 'Basic '.base64_encode('api-user:api-
+         +key')));                                                       
+      40 +});                                                            
+     … +36 lines (ctrl+o to expand)
+
+● Bash(sed -i "s/'data' => \$request\['offset'\] === '0' ? /'data' => (int)
+      \$request['offset'] === 0 ? /"
+      modules/Hrm/tests/Feature/Services/GuichetCitoyenClientTest.…)
+  ⎿  {
+       "tool": "pest",
+       "result": "passed",
+     … +9 lines (ctrl+o to expand)
+  ⎿  Updated
+     modules/Hrm/tests/Feature/Services/GuichetCitoyenClientTest.php +1 -1
+      44 
+      45      Http::fake(fn (Request $request) => Http::response([
+      46          'err' => 0,
+      47 -        'data' => $request['offset'] === '0' ? $firstPage : [gu
+         -ichetSubmission(101)],                                         
+      47 +        'data' => (int) $request['offset'] === 0 ? $firstPage :
+         + [guichetSubmission(101)],                                     
+      48      ]));
+      49 
+      50      $applications = GuichetCitoyenClient::fromConfig()->spontan
+          eousApplications(['filter' => 'pending']);
+
+● J'ai créé le client Laravel dans le module Hrm. Il fonctionne, mais il ne peut
+  pas encore lire les candidatures : la plateforme répond 403, « Rôles
+  insuffisants ». L'accès ia.teleservices n'a pas le rôle qui protège ce
+  formulaire, et ça doit se régler chez iMio.
+
+  Ce qu'il faut demander à iMio
+
+  Dans la définition du formulaire candidature-spontanee-022025, le rôle qui
+  traite les demandes est « Agent traitant - Recrutement » (slug
+  agent-traitant-recrutement). Il faut demander à iMio, ou à l'administrateur de
+  la plateforme, d'attribuer ce rôle au client d'API ia.teleservices. Une fois
+  le rôle ajouté, il n'y a rien à changer dans le code.
+
+  Ce qui a été ajouté
+
+  - modules/Hrm/src/Services/GuichetCitoyenClient.php : le client, qui
+    s'authentifie en HTTP Basic.
+    - formDefinitions() : la liste des formulaires.
+    - submissions($slug, $filtres, $limit, $offset) : une page de demandes, avec
+      le contenu des champs.
+    - allSubmissions($slug, $filtres) : toutes les demandes, récupérées 100
+      par 100.
+    - submission($slug, $id) : le détail complet d'une demande (champs,
+      fichiers, statut, historique).
+    - spontaneousApplications($filtres) : raccourci pour les candidatures
+      spontanées.
+  - GuichetCitoyenException : renvoie un message clair en cas d'erreur,
+    notamment le rôle manquant.
+  - Configuration dans modules/Hrm/config/hrm.php, clé guichet_citoyen.
+    L'identifiant et la clé sont dans votre .env (HRM_GUICHET_CITOYEN_USERNAME
+    et HRM_GUICHET_CITOYEN_PASSWORD), et .env.example a les variables à vide.
+  - Commande pour tester :
+  php artisan hrm:spontaneous-applications                 # tableau
+  php artisan hrm:spontaneous-applications --since=2026-01-01
+  php artisan hrm:spontaneous-applications --json          # données brutes
+  - Tests dans modules/Hrm/tests/Feature/Services/GuichetCitoyenClientTest.php :
+    4 tests, tous passent.
+
+  Dans le code, on l'utilise comme ceci :
+  $candidatures = app(GuichetCitoyenClient::class)->spontaneousApplications();
+
+  Une fois le rôle ajouté, lancez php artisan hrm:spontaneous-applications 
+  --json pour voir les vrais champs. Je pourrai ensuite les afficher ou les
+  importer, par exemple dans une page Filament RH. Pensez aussi à lancer toute
+  la suite avec php artisan test --compact.
+
+✻ Worked for 1m 36s · done 13:46
+
+❯ j'ai donnée le role, je préfère une page plutot qu'une commande               
+
+  Ran 4 shell commands (ctrl+o to expand)
+
+● Le rôle fonctionne : 373 candidatures récupérées. Je regarde maintenant
+  comment le module Issep construit ses pages Filament à partir d'une API, pour
+  faire pareil.
+
+  Searched for 2 patterns, listed 3 directories, called laravel-boost · 1 failed (ctrl+o to expand)
+
+● J'ai la structure des données : nom, contact, institution, domaines, diplôme,
+  statut et lettre de motivation en pièce jointe. Je passe maintenant à la page
+  Filament réservée aux administrateurs RH. · summary
+
+● Bash(python3 - <<'EOF'
+      p='modules/Hrm/src/Services/GuichetCitoyenClient.php'…)
+  ⎿  593:    public function maxRedirects(int $max)
+     605:    public function withoutRedirecting()
+  ⎿  Updated modules/Hrm/src/Services/GuichetCitoyenClient.php +45 -10
+      72          return $this->data("/api/forms/{$formSlug}/list", [
+      73              'response_type' => 'dict',
+      74              'include-fields' => 'on',
+      75 +            'include-workflow' => 'on',                        
+      76              ...$filters,
+      77              'limit' => $limit,
+      78              'offset' => $offset,
+     ...
+      127      }
+      128 
+      129      /**
+      130 +     * The content of a file attached to a submission, e.g. a 
+          +motivation letter.                                            
+      131 +     *                                                        
+      132 +     * The download URLs given by the API redirect to the logi
+          +n page unless the request carries                             
+      133 +     * the API credentials, so files cannot be linked to direc
+          +tly. Only URLs on the platform                                
+      134 +     * itself are fetched, so the credentials are never sent a
+          +nywhere else.                                                 
+      135 +     *                                                        
+      136 +     * @throws GuichetCitoyenException                        
+      137 +     */                                                       
+      138 +    public function downloadFile(string $url): string         
+      139 +    {                                                         
+      140 +        if (! str_starts_with($url, $this->baseUri.'/')) {    
+      141 +            throw new GuichetCitoyenException("Le fichier {$ur
+          +l} n'est pas hébergé sur le Guichet citoyen.");               
+      142 +        }                                                     
+      143 +                                                              
+      144 +        $response = $this->request($url);                     
+      145 +                                                              
+      146 +        if ($response->failed()) {                            
+      147 +            throw new GuichetCitoyenException("Le Guichet cito
+          +yen a refusé le téléchargement du fichier (HTTP {$response->st
+          +atus()}).");                                                  
+      148 +        }                                                     
+      149 +                                                              
+      150 +        return $response->body();                             
+      151 +    }                                                         
+      152 +                                                              
+      153 +    /**                                                       
+      154       * The "data" key of a {"err": 0, "data": [...]} response.
+      155       *
+      156       * @param  array<string, string|int>  $query
+     ...
+      178       */
+      179      private function get(string $path, array $query = []): arr
+           ay
+      180      {
+     … +47 lines (ctrl+o to expand)
+  ⎿  Updated modules/Hrm/config/hrm.php +6
+      81          'username' => env('HRM_GUICHET_CITOYEN_USERNAME'),
+      82          'password' => env('HRM_GUICHET_CITOYEN_PASSWORD'),
+      83          'timeout' => (int) env('HRM_GUICHET_CITOYEN_TIMEOUT', 3
+          0),
+      84 +        /*                                                     
+      85 +         * A Filament table re-runs its records() function on e
+         +very Livewire interaction                                      
+      86 +         * (sort, search, filter, page), so the submissions are
+         + cached for this many seconds                                  
+      87 +         * instead of fetching every page of the list again. Se
+         +t to 0 to always hit the API.                                  
+      88 +         */                                                    
+      89 +        'cache_ttl' => (int) env('HRM_GUICHET_CITOYEN_CACHE_TTL
+         +', 300),                                                       
+      90          'spontaneous_application_form' => env('HRM_GUICHET_CITO
+          YEN_SPONTANEOUS_FORM', 'candidature-spontanee-022025'),
+      91      ],
+      92  ];
+
+● Bash(cat > modules/Hrm/src/Services/SpontaneousApplicationRepository.php
+      <<'EOF'
+      <?php…)
+  ⎿  +        $this->app->scoped(GuichetCitoyenClient::class, static fn ():
+      GuichetCitoyenClient => GuichetCitoyenClient::fromConfig());
+     +        $this->app->scoped(SpontaneousApplicationRepository::class, s
+     … +2 lines (ctrl+o to expand)
+  ⎿  Created modules/Hrm/src/Services/SpontaneousApplicationRepository.php
+     +180
+        1 +<?php                                                         
+        2 +                                                              
+        3 +declare(strict_types=1);                                      
+        4 +                                                              
+        5 +namespace AcMarche\Hrm\Services;                              
+        6 +                                                              
+        7 +use AcMarche\Hrm\Exceptions\GuichetCitoyenException;          
+        8 +use Illuminate\Support\Carbon;                                
+        9 +use Illuminate\Support\Facades\Cache;                         
+       10 +                                                              
+       11 +/**                                                           
+       12 + * The spontaneous applications of the Guichet citoyen, flatte
+          +ned into table rows.                                          
+       13 + *                                                            
+       14 + * The form asks for the wished functions through one checkbox
+          + list per field of work                                       
+       15 + * ("administratif", "ouvrier"…), each sent as its own field; 
+          +the rows gather them back into                                
+       16 + * a list of fields of work and a list of functions.          
+       17 + */                                                           
+       18 +final readonly class SpontaneousApplicationRepository         
+       19 +{                                                             
+       20 +    /**                                                       
+       21 +     * The checkbox lists of the form, keyed by their varname,
+          + with the field of work they stand for.                       
+       22 +     *                                                        
+       23 +     * @var array<string, string>                             
+       24 +     */                                                       
+       25 +    public const FIELDS_OF_WORK = [                           
+       26 +        'administratif' => 'Administratif',                   
+       27 +        'ouvrier' => 'Ouvrier',                               
+       28 +        'social' => 'Social',                                 
+       29 +        'technique' => 'Technique',                           
+       30 +        'nettoyage' => 'Nettoyage',                           
+       31 +        'cuisine' => 'Cuisine',                               
+       32 +        'enseignement' => 'Enseignement',                     
+       33 +        'enfance' => 'Enfance',                               
+       34 +        'soignant' => 'Soignant',                             
+       35 +    ];                                                        
+       36 +                                                              
+       37 +    private const CACHE_KEY = 'hrm:guichet-citoyen:spontaneous
+          +-applications';                                               
+       38 +                                                              
+       39 +    public function __construct(                              
+       40 +        private GuichetCitoyenClient $client,                 
+     … +140 lines (ctrl+o to expand)
+  ⎿  Deleted
+     modules/Hrm/src/Console/Commands/SpontaneousApplicationsCommand.php
+     -55
+       1 -<?php                                                          
+       2 -                                                               
+       3 -declare(strict_types=1);                                       
+       4 -                                                               
+       5 -namespace AcMarche\Hrm\Console\Commands;                       
+       6 -                                                               
+       7 -use AcMarche\Hrm\Exceptions\GuichetCitoyenException;           
+       8 -use AcMarche\Hrm\Services\GuichetCitoyenClient;                
+       9 -use Illuminate\Console\Command;                                
+      10 -use Symfony\Component\Console\Command\Command as SfCommand;    
+      11 -                                                               
+      12 -final class SpontaneousApplicationsCommand extends Command     
+      13 -{                                                              
+      14 -    protected $signature = 'hrm:spontaneous-applications       
+      15 -                            {--since= : Only applications submi
+         -tted from this date (Y-m-d)}                                   
+      16 -                            {--json : Print the raw submissions
+         - as JSON}';                                                    
+      17 -                                                               
+      18 -    protected $description = 'List the spontaneous applications
+         - submitted on the Guichet citoyen';                            
+      19 -                                                               
+      20 -    public function handle(GuichetCitoyenClient $client): int  
+      21 -    {                                                          
+      22 -        $filters = [];                                         
+      23 -        if (filled($since = $this->option('since'))) {         
+      24 -            $filters = ['filter-start' => 'on', 'filter-start-v
+         -alue' => (string) $since];                                     
+      25 -        }                                                      
+      26 -                                                               
+      27 -        try {                                                  
+      28 -            $applications = $client->spontaneousApplications($f
+         -ilters);                                                       
+      29 -        } catch (GuichetCitoyenException $guichetCitoyenExcepti
+         -on) {                                                          
+      30 -            $this->error($guichetCitoyenException->getMessage()
+         -);                                                             
+      31 -                                                               
+      32 -            return SfCommand::FAILURE;                         
+      33 -        }                                                      
+      34 -                                                               
+      35 -        if ($this->option('json')) {                           
+      36 -            $this->line((string) json_encode($applications, JSO
+         -N_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHE
+         -S));                                                           
+      37 -                                                               
+      38 -            return SfCommand::SUCCESS;                         
+      39 -        }                                                      
+      40 -                                                               
+     … +15 lines (ctrl+o to expand)
+  ⎿  Updated modules/Hrm/src/Providers/HrmServiceProvider.php +2 -2
+      11  use AcMarche\Hrm\Console\Commands\RelocateUploadedFilesCommand;
+      12  use AcMarche\Hrm\Console\Commands\ReminderCommand;
+      13  use AcMarche\Hrm\Console\Commands\SmsReminderCommand;
+      14 -use AcMarche\Hrm\Console\Commands\SpontaneousApplicationsComman
+         -d;                                                             
+      14  use AcMarche\Hrm\Console\Commands\SyncEmployeeCommand;
+      15  use AcMarche\Hrm\Console\Commands\WrapRichTextCommand;
+      16  use AcMarche\Hrm\Enums\RolesEnum;
+      17  use AcMarche\Hrm\Services\GuichetCitoyenClient;
+      18 +use AcMarche\Hrm\Services\SpontaneousApplicationRepository;    
+      19  use App\Models\User;
+      20  use Illuminate\Support\Facades\Gate;
+      21  use Illuminate\Support\ServiceProvider;
+     ...
+      30      {
+      31          $this->registerModuleConfig();
+      32          $this->app->scoped(GuichetCitoyenClient::class, static
+          fn (): GuichetCitoyenClient => GuichetCitoyenClient::fromConfig
+          ());
+      33 +        $this->app->scoped(SpontaneousApplicationRepository::cl
+         +ass, static fn (): SpontaneousApplicationRepository => Spontane
+         +ousApplicationRepository::fromConfig());                       
+      34      }
+      35 
+      36      public function boot(): void
+     ...
+      44                  RelocateUploadedFilesCommand::class,
+      45                  ReminderCommand::class,
+      46                  SmsReminderCommand::class,
+      46 -                SpontaneousApplicationsCommand::class,         
+      47                  SyncEmployeeCommand::class,
+      48                  WrapRichTextCommand::class,
+      49              ]);
+
+● Bash(python3 - <<'EOF'
+      p='modules/Hrm/src/Services/SpontaneousApplicationRepository.php'…)  ⎿  config/app.php:38:    'display_timezone' => env('APP_DISPLAY_TIMEZONE'
+     , 'Europe/Brussels'),
+  ⎿  Updated modules/Hrm/src/Services/SpontaneousApplicationRepository.php
+     +23 -4
+      128                  continue;
+      129              }
+      130              $fieldsOfWork[] = $label;
+      131 -            foreach (explode(',', (string) $fields[$varname]) 
+          -as $function) {                                               
+      132 -                $functions[] = mb_trim($function);            
+      133 -            }                                                 
+      131 +            array_push($functions, ...self::functionsOf($field
+          +s, $varname));                                                
+      132          }
+      133 
+      134          $street = mb_trim(implode(' ', array_filter([
+     ...
+      149              'address' => implode(', ', array_filter([$street,
+           $city])),
+      150              'institution' => $fields['pour_quelles_institution
+           s_souhaitez_vous_postuler'] ?? null,
+      151              'fields_of_work' => $fieldsOfWork,
+      154 -            'functions' => array_values(array_filter($function
+          -s)),                                                          
+      152 +            'functions' => $functions,                        
+      153              'diplomas' => $fields['diplomes'] ?? null,
+      154              'has_trainings' => $fields['had_formations'] ?? nu
+           ll,
+      155              'experience' => $fields['xp_professionnelle'] ?? n
+           ull,
+     ...
+      162      }
+      163 
+      164      /**
+      165 +     * The functions ticked in one checkbox list. The "_struct
+          +ured" variant keeps each label                                
+      166 +     * whole; the plain field joins them with commas, which a 
+          +label may contain too.                                        
+      167 +     *                                                        
+      168 +     * @param  array<string, mixed>  $fields                  
+      169 +     * @return list<string>                                   
+      170 +     */                                                       
+      171 +    private static function functionsOf(array $fields, string 
+          +$varname): array                                              
+      172 +    {                                                         
+      173 +        $structured = $fields[$varname.'_structured'] ?? null;
+      174 +                                                              
+      175 +        if (is_array($structured) && $structured !== []) {    
+      176 +            return array_values(array_filter(array_map(       
+      177 +                static fn (mixed $option): string => is_array(
+          +$option) ? mb_trim((string) ($option['text'] ?? '')) : '',    
+      178 +                $structured,                                  
+      179 +            )));                                              
+      180 +        }                                                     
+      181 +                                                              
+      182 +        return array_values(array_filter(array_map(mb_trim(...
+          +), explode(',', (string) $fields[$varname]))));               
+      183 +    }                                                         
+     … +5 lines (ctrl+o to expand)
+  ⎿  Created modules/Hrm/resources/views/filament/pages/spontaneous-applica
+     tions.blade.php +3
+      1 +<x-filament-panels::page>                                       
+      2 +    {{ $this->table }}                                          
+      3 +</x-filament-panels::page>                                      
+  ⎿  Created modules/Hrm/resources/views/filament/spontaneous-applications/
+     details.blade.php +23
+       1 +@php                                                           
+       2 +    /** @var array<string, mixed> $application */              
+       3 +    $rows = [                                                  
+       4 +        'Déposée le' => $application['received_at']?->timezone(
+         +config('app.display_timezone', config('app.timezone')))->format
+         +('d/m/Y H:i'),                                                 
+       5 +        'Email' => $application['email'],                      
+       6 +        'Téléphone' => $application['phone'],                  
+       7 +        'Adresse' => $application['address'],                  
+       8 +        'Institution' => $application['institution'],          
+       9 +        'Domaines' => implode(', ', $application['fields_of_wor
+         +k']),                                                          
+      10 +        'Fonctions souhaitées' => implode(', ', $application['f
+         +unctions']),                                                   
+      11 +        'Diplôme' => $application['diplomas'],                 
+      12 +        'Formations suivies' => $application['has_trainings'], 
+      13 +        'Expérience professionnelle' => $application['experienc
+         +e'],                                                           
+      14 +        'Statut' => $application['status'],                    
+      15 +    ];                                                         
+      16 +@endphp                                                        
+      17 +                                                               
+      18 +<dl class="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-col
+         +s-3">                                                          
+      19 +    @foreach ($rows as $label => $value)                       
+      20 +        <dt class="font-medium text-gray-500 dark:text-gray-400
+         +">{{ $label }}</dt>                                            
+      21 +        <dd class="text-gray-950 sm:col-span-2 dark:text-white"
+         +>{{ filled($value) ? $value : '—' }}</dd>                      
+      22 +    @endforeach                                                
+      23 +</dl>                                                          
+
+● Bash(php artisan config:show app.timezone; sed -i "s/Carbon::parse(\$submissio
+      n\['receipt_time'\])/Carbon::parse(\$submission['receipt_time'],
+      self::TIMEZONE)/" modu…)
+  ⎿   app.timezone .. UTC
+
+     41:    private const TIMEZONE = 'Europe/Brussels';
+     … +3 lines (ctrl+o to expand)
+  ⎿  Updated modules/Hrm/src/Services/SpontaneousApplicationRepository.php
+     +7 -1
+      34          'soignant' => 'Soignant',
+      35      ];
+      36 
+      37 +    /**                                                        
+      38 +     * The platform writes receipt times in Belgian local time 
+         +without an offset: a submission                                
+      39 +     * received at "15:58:11" had its first workflow status at 
+         +"14:58:27+00:00".                                              
+      40 +     */                                                        
+      41 +    private const TIMEZONE = 'Europe/Brussels';                
+      42 +                                                               
+      43      private const CACHE_KEY = 'hrm:guichet-citoyen:spontaneous-
+          applications';
+      44 
+      45      public function __construct(
+     ...
+      147          return [
+      148              'id' => $submission['id'],
+      149              'number' => (string) ($submission['display_id'] ??
+            $submission['id']),
+      144 -            'received_at' => filled($submission['receipt_time'
+          -] ?? null) ? Carbon::parse($submission['receipt_time']) : null
+          -,                                                             
+      150 +            'received_at' => filled($submission['receipt_time'
+          +] ?? null) ? Carbon::parse($submission['receipt_time'], self::
+          +TIMEZONE) : null,                                             
+      151              'last_name' => (string) ($fields['nom'] ?? ''),
+      152              'first_name' => (string) ($fields['prenom'] ?? '')
+           ,
+      153              'email' => $fields['mail'] ?? null,
+
+● Now the Filament page itself.
+
+● Write(modules/Hrm/src/Filament/Pages/SpontaneousApplications.php)
+  ⎿  Wrote 351 lines to
+     modules/Hrm/src/Filament/Pages/SpontaneousApplications.php
+       1 <?php
+       2 
+       3 declare(strict_types=1);
+       4 
+       5 namespace AcMarche\Hrm\Filament\Pages;
+       6 
+       7 use AcMarche\Hrm\Exceptions\GuichetCitoyenException;
+       8 use AcMarche\Hrm\Services\GuichetCitoyenClient;
+       9 use AcMarche\Hrm\Services\SpontaneousApplicationRepository;
+      10 use BackedEnum;
+     … +341 lines (ctrl+o to expand)
+
+● Now the page tests.
+
+● Bash(cat >
+      modules/Hrm/tests/Feature/Filament/Pages/SpontaneousApplicationsTest.php
+      <<'EOF'
+      <?php…)
+  ⎿  {"tool":"pint","result":"fixed","files":[{"path":"modules\/Hrm\/src\/S
+     ervices\/SpontaneousApplicationRepository.php","fixers":["ordered_clas
+     s_elements","unary_operator_spaces","braces_position","not_operator_wi
+     … +46 lines (ctrl+o to expand)
+  ⎿  Created modules/Hrm/tests/Feature/Filament/Pages/SpontaneousApplicatio
+     nsTest.php +146
+        1 +<?php                                                         
+        2 +                                                              
+        3 +declare(strict_types=1);                                      
+        4 +                                                              
+        5 +use AcMarche\Hrm\Filament\Pages\SpontaneousApplications;      
+        6 +use Filament\Actions\Testing\TestAction;                      
+        7 +use Filament\Facades\Filament;                                
+        8 +use Illuminate\Http\Client\Request;                           
+        9 +use Illuminate\Support\Facades\Http;                          
+       10 +                                                              
+       11 +use function Pest\Livewire\livewire;                          
+       12 +                                                              
+       13 +const GUICHET_URI = 'https://guichet.test';                   
+       14 +                                                              
+       15 +beforeEach(function (): void {                                
+       16 +    Filament::setCurrentPanel(Filament::getPanel('hrm-panel'))
+          +;                                                             
+       17 +    auth()->user()->update(['is_administrator' => true]);     
+       18 +                                                              
+       19 +    config()->set('hrm.guichet_citoyen', [                    
+       20 +        'uri' => GUICHET_URI,                                 
+       21 +        'username' => 'api-user',                             
+       22 +        'password' => 'api-key',                              
+       23 +        'timeout' => 5,                                       
+       24 +        'cache_ttl' => 0,                                     
+       25 +        'spontaneous_application_form' => 'candidature-spontan
+          +ee',                                                          
+       26 +    ]);                                                       
+       27 +});                                                           
+       28 +                                                              
+       29 +/**                                                           
+       30 + * A submission shaped like the live list endpoint with includ
+          +e-fields and include-workflow.                                
+       31 + *                                                            
+       32 + * @param  array<string, mixed>  $fields                      
+       33 + * @return array<string, mixed>                               
+       34 + */                                                           
+       35 +function spontaneousApplication(int $id, array $fields = [], b
+          +ool $isClosed = false): array                                 
+       36 +{                                                             
+       37 +    return [                                                  
+       38 +        'id' => $id,                                          
+       39 +        'display_id' => "193-{$id}",                          
+       40 +        'receipt_time' => '2026-11-30T15:58:11',              
+     … +106 lines (ctrl+o to expand)
+  ⎿  Updated modules/Hrm/src/Services/SpontaneousApplicationRepository.php
+     +19 -19
+      100      }
+      101 
+      102      /**
+      103 -     * @return array<int|string, array<string, mixed>>        
+      104 -     *                                                        
+      105 -     * @throws GuichetCitoyenException                        
+      106 -     */                                                       
+      107 -    private function fetch(): array                           
+      108 -    {                                                         
+      109 -        $rows = [];                                           
+      110 -                                                              
+      111 -        foreach ($this->client->spontaneousApplications() as $
+          -submission) {                                                 
+      112 -            $row = self::toRow($submission);                  
+      113 -            $rows[$row['id']] = $row;                         
+      114 -        }                                                     
+      115 -                                                              
+      116 -        uasort($rows, fn (array $a, array $b): int => ($b['rec
+          -eived_at']?->getTimestamp() ?? 0) <=> ($a['received_at']?->get
+          -Timestamp() ?? 0));                                           
+      117 -                                                              
+      118 -        return $rows;                                         
+      119 -    }                                                         
+      120 -                                                              
+      121 -    /**                                                       
+      103       * @param  array<string, mixed>  $submission
+      104       * @return array<string, mixed>
+      105       */
+     ...
+      183              'url' => (string) $file['url'],
+      184          ];
+      185      }
+      186 +                                                              
+      187 +    /**                                                       
+      188 +     * @return array<int|string, array<string, mixed>>        
+      189 +     *                                                        
+      190 +     * @throws GuichetCitoyenException                        
+      191 +     */                                                       
+      192 +    private function fetch(): array                           
+      193 +    {                                                         
+      194 +        $rows = [];                                           
+      195 +                                                              
+      196 +        foreach ($this->client->spontaneousApplications() as $
+          +submission) {                                                 
+      197 +            $row = self::toRow($submission);                  
+     … +8 lines (ctrl+o to expand)
+  ⎿  Updated modules/Hrm/src/Filament/Pages/SpontaneousApplications.php +63
+     -63
+      202      }
+      203 
+      204      /**
+      205 -     * Stream a file attached to the application through the A
+          -PI, since its download URL                                    
+      206 -     * redirects to the Guichet citoyen login page without the
+          - API credentials.                                             
+      207 -     */                                                       
+      208 -    private function downloadAction(string $key, string $label
+          -): Action                                                     
+      209 -    {                                                         
+      210 -        return Action::make('download_'.$key)                 
+      211 -            ->label($label)                                   
+      212 -            ->icon(Heroicon::OutlinedArrowDownTray)           
+      213 -            ->visible(fn (array $record): bool => $record[$key
+          -] !== null)                                                   
+      214 -            ->authorize(fn (): bool => self::canAccess())     
+      215 -            ->action(function (array $record) use ($key): ?Str
+          -eamedResponse {                                               
+      216 -                $file = $record[$key];                        
+      217 -                                                              
+      218 -                try {                                         
+      219 -                    $content = app(GuichetCitoyenClient::class
+          -)->downloadFile($file['url']);                                
+      220 -                } catch (GuichetCitoyenException $guichetCitoy
+          -enException) {                                                
+      221 -                    Notification::make()                      
+      222 -                        ->title('Téléchargement impossible')  
+      223 -                        ->body($guichetCitoyenException->getMe
+          -ssage())                                                      
+      224 -                        ->danger()                            
+      225 -                        ->send();                             
+      226 -                                                              
+      227 -                    return null;                              
+      228 -                }                                             
+      229 -                                                              
+      230 -                return response()->streamDownload(function () 
+          -use ($content): void {                                        
+      231 -                    echo $content;                            
+      232 -                }, $file['filename']);                        
+      233 -            });                                               
+      234 -    }                                                         
+      235 -                                                              
+      236 -    /**                                                       
+      237 -     * One row per application, keyed by submission id so Fila
+          -ment tracks the rows across                                   
+      238 -     * Livewire updates and sends a record action to the appli
+          -cation it was clicked on.                                     
+      239 -     *                                                        
+      240 -     * @param  array<string, array<string, mixed>>  $filters  
+      241 -     * @return array<int|string, array<string, mixed>>        
+     … +98 lines (ctrl+o to expand)
+
+● Bash(python3 - <<'EOF'
+      p='modules/Hrm/src/Filament/Pages/SpontaneousApplications.php'…)
+  ⎿  passed 11 / 11
+  ⎿  Updated modules/Hrm/src/Filament/Pages/SpontaneousApplications.php +2
+     -2
+      150              ->searchable()
+      151              ->searchPlaceholder('Nom, email, fonction')
+      152              ->defaultPaginationPageOption(25)
+      153 -            ->emptyStateHeading($this->apiError ?? 'Aucune can
+          -didature')                                                    
+      154 -            ->emptyStateDescription($this->apiError !== null  
+      153 +            ->emptyStateHeading(fn (): string => $this->apiErr
+          +or ?? 'Aucune candidature')                                   
+      154 +            ->emptyStateDescription(fn (): ?string => $this->a
+          +piError !== null                                              
+      155                  ? "Les candidatures n'ont pas pu être lues sur
+            le Guichet citoyen."
+      156                  : null)
+      157              ->emptyStateIcon(Heroicon::OutlinedInbox)
+
+● Tous les tests passent. Je vérifie maintenant avec les vraies données.
+
+  Called laravel-boost, ran 2 shell commands (ctrl+o to expand)
+
+● J'ai remplacé la commande par une page dans le panneau RH : Personnel → 
+  Candidatures spontanées, à l'adresse
+  http://127.0.0.1:8000/hrm/spontaneous-applications. Avec le rôle que vous avez
+  donné, la page charge les vraies données : 373 candidatures en environ 2
+  secondes, dont 36 en traitement et 337 terminées.
+
+  Ce que fait la page
+
+  - Colonnes : date de dépôt, nom et email, institution, domaines (en survolant,
+    on voit les fonctions souhaitées), diplôme, statut, et une icône qui
+    indique si une lettre de motivation est jointe. Le téléphone est masqué par
+    défaut, vous pouvez l'afficher.
+  - Recherche sur le nom, le prénom, l'email, le numéro et les fonctions.
+  - Filtres : institution, domaine (Administratif, Enfance, Ouvrier…), statut,
+    et en cours ou terminées.
+  - Actions sur chaque ligne :
+    - Détails : une fenêtre avec l'adresse, le diplôme, les formations,
+      l'expérience, etc. Cliquer sur la ligne l'ouvre aussi.
+    - Télécharger la lettre de motivation et le récapitulatif PDF. Les liens
+      directs du Guichet renvoient vers sa page de connexion, donc l'application
+      télécharge le fichier avec l'identifiant API puis vous le transmet.
+    - Ouvrir sur le Guichet, dans le backoffice d'iMio.
+  - Bouton Rafraîchir : les données restent en cache 5 minutes pour que la page
+    reste rapide. Ce bouton les recharge tout de suite.
+  - Accès réservé aux administrateurs RH (hrm-administrator), parce que
+    l'identifiant API voit toutes les candidatures avec les coordonnées des
+    candidats.
+
+  Fichiers
+
+  - modules/Hrm/src/Filament/Pages/SpontaneousApplications.php : la page.
+  - modules/Hrm/src/Services/SpontaneousApplicationRepository.php : transforme
+    les réponses de l'API en lignes de tableau et gère le cache.
+  - GuichetCitoyenClient : ajout du statut des demandes et du téléchargement des
+    fichiers. Il ne télécharge que des fichiers du Guichet, pour que
+    l'identifiant ne parte jamais ailleurs.
+  - La commande hrm:spontaneous-applications est supprimée.
+
+  Les 679 tests du module Hrm passent, dont 11 nouveaux. Lancez aussi toute la
+  suite avec php artisan test --compact.
+
+  Rien n'est enregistré dans la base : la page lit l'API en direct. Pour
+  importer des candidatures dans le module (la ressource Candidatures existante,
+  par exemple), je peux ajouter une action « Importer ».
+
+✻ Baked for 4m 54s · done 14:06
+
+❯ ajoute l'action importer dans les candidatures                                
+
+  Searched for 1 pattern, listed 1 directory, called laravel-boost 2 times, ran 3 shell commands (ctrl+o to expand)
+
+● J'étudie comment le module enregistre aujourd'hui une candidature (une fiche
+  personne plus une ligne de candidature), pour que l'import produise les mêmes
+  données.
+
+  Searched for 1 pattern, called laravel-boost 4 times, ran 2 shell commands (ctrl+o to expand)
+
+● J'ai ce qu'il me faut : chaque ligne aura un bouton « Importer », plus une
+  action groupée, et chaque import crée la fiche candidat avec sa lettre jointe,
+  sans jamais réimporter une candidature déjà présente. · summary
+
+● Write(modules/Hrm/src/Services/SpontaneousApplicationImporter.php)
+  ⎿  Wrote 297 lines to
+     modules/Hrm/src/Services/SpontaneousApplicationImporter.php
+       1 <?php
+       2 
+       3 declare(strict_types=1);
+       4 
+       5 namespace AcMarche\Hrm\Services;
+       6 
+       7 use AcMarche\Hrm\Enums\StatusEnum;
+       8 use AcMarche\Hrm\Exceptions\GuichetCitoyenException;
+       9 use AcMarche\Hrm\Models\Application;
+      10 use AcMarche\Hrm\Models\Employee;
+     … +287 lines (ctrl+o to expand)
+
+● Bash(ls modules/Hrm/src/Models/JobFunction.php && grep -n "function
+      applications" modules/Hrm/src/Models/Employee.php && python3 - <<'EOF'
+      p='modules/Hrm/src/Service…)
+  ⎿  modules/Hrm/src/Models/JobFunction.php
+     277:    public function applications(): HasMany
+     125:        $street = mb_trim(implode(' ', array_filter([
+     … +4 lines (ctrl+o to expand)
+  ⎿  Updated modules/Hrm/src/Services/SpontaneousApplicationRepository.php
+     +8
+      67       *     email: ?string,
+      68       *     phone: ?string,
+      69       *     address: string,
+      70 + *     street: string,                                         
+      71 + *     postal_code: string,                                    
+      72 + *     city: string,                                           
+      73 + *     national_registry_number: ?string,                      
+      74       *     institution: ?string,
+      75       *     fields_of_work: list<string>,
+      76       *     functions: list<string>,
+     ...
+      138              'email' => $fields['mail'] ?? null,
+      139              'phone' => $fields['tel'] ?? null,
+      140              'address' => implode(', ', array_filter([$street,
+           $city])),
+      141 +            'street' => $street,                              
+      142 +            'postal_code' => mb_trim((string) ($fields['cp'] ?
+          +? '')),                                                       
+      143 +            'city' => mb_trim((string) ($fields['ville'] ?? ''
+          +)),                                                           
+      144 +            'national_registry_number' => $fields['nn'] ?? nul
+          +l,                                                            
+      145              'institution' => $fields['pour_quelles_institution
+           s_souhaitez_vous_postuler'] ?? null,
+      146              'fields_of_work' => $fieldsOfWork,
+      147              'functions' => $functions,
+
+  Read 1 file (ctrl+o to expand)
+
+● Bash(python3 - <<'EOF'
+      p='modules/Hrm/src/Filament/Pages/SpontaneousApplications.php'…)
+  ⎿  18:    case ArrowDownOnSquareStack = 'arrow-down-on-square-stack';
+     19:    case ArrowDownOnSquare = 'arrow-down-on-square';
+     342:    case OutlinedArrowDownOnSquareStack = 'o-arrow-down-on-square-
+     … +2 lines (ctrl+o to expand)
+  ⎿  Updated modules/Hrm/src/Filament/Pages/SpontaneousApplications.php
+     +117 -1
+       5  namespace AcMarche\Hrm\Filament\Pages;
+       6 
+       7  use AcMarche\Hrm\Exceptions\GuichetCitoyenException;
+       8 +use AcMarche\Hrm\Filament\Resources\Employees\EmployeeResource;
+       9  use AcMarche\Hrm\Services\GuichetCitoyenClient;
+      10 +use AcMarche\Hrm\Services\SpontaneousApplicationImporter;      
+      11  use AcMarche\Hrm\Services\SpontaneousApplicationRepository;
+      12  use BackedEnum;
+      13  use Filament\Actions\Action;
+      14  use Filament\Actions\ActionGroup;
+      15 +use Filament\Actions\BulkAction;                               
+      16  use Filament\Notifications\Notification;
+      17  use Filament\Pages\Page;
+      18  use Filament\Support\Enums\FontWeight;
+     ...
+      25  use Filament\Tables\Filters\SelectFilter;
+      26  use Filament\Tables\Filters\TernaryFilter;
+      27  use Filament\Tables\Table;
+      28 +use Illuminate\Support\Arr;                                    
+      29  use Illuminate\Support\Collection;
+      30  use Illuminate\Support\Facades\Gate;
+      31  use Illuminate\Support\Str;
+     ...
+      131                      ->label('Lettre')
+      132                      ->state(fn (array $record): bool => $recor
+           d['motivation_letter'] !== null)
+      133                      ->boolean(),
+      134 +                IconColumn::make('is_imported')               
+      135 +                    ->label('Importée')                       
+      136 +                    ->boolean()                               
+      137 +                    ->trueIcon(Heroicon::OutlinedCheckCircle) 
+      138 +                    ->falseIcon(Heroicon::OutlinedMinus)      
+      139 +                    ->falseColor('gray'),                     
+      140              ])
+      141              ->filters([
+      142                  SelectFilter::make('institution')
+     ...
+      155                      ->label('Traitement')
+      156                      ->trueLabel('Terminées')
+      157                      ->falseLabel('En cours'),
+      158 +                TernaryFilter::make('is_imported')            
+      159 +                    ->label('Import')                         
+      160 +                    ->trueLabel('Importées')                  
+      161 +                    ->falseLabel('Pas encore importées'),     
+     … +143 lines (ctrl+o to expand)
+
+  Listed 1 directory (ctrl+o to expand)
+
+● Les actions d'import sont branchées sur la page. J'écris maintenant les tests
+  de l'import.
+
+● Bash(cat >
+      modules/Hrm/tests/Feature/Services/SpontaneousApplicationImporterTest.php
+      <<'EOF'
+      <?php…)
+  ⎿  {"tool":"pint","result":"fixed","files":[{"path":"modules\/Hrm\/src\/S
+     ervices\/SpontaneousApplicationImporter.php","fixers":["global_namespa
+     ce_import","braces_position","single_line_empty_body"]},{"path":"modul
+     … +6 lines (ctrl+o to expand)
+  ⎿  Created modules/Hrm/tests/Feature/Services/SpontaneousApplicationImpor
+     terTest.php +119
+        1 +<?php                                                         
+        2 +                                                              
+        3 +declare(strict_types=1);                                      
+        4 +                                                              
+        5 +use AcMarche\Hrm\Enums\StatusEnum;                            
+        6 +use AcMarche\Hrm\Exceptions\GuichetCitoyenException;          
+        7 +use AcMarche\Hrm\Models\Application;                          
+        8 +use AcMarche\Hrm\Models\Employee;                             
+        9 +use AcMarche\Hrm\Models\Employer;                             
+       10 +use AcMarche\Hrm\Models\JobFunction;                          
+       11 +use AcMarche\Hrm\Services\SpontaneousApplicationImporter;     
+       12 +use Illuminate\Support\Carbon;                                
+       13 +use Illuminate\Support\Facades\Http;                          
+       14 +use Illuminate\Support\Facades\Storage;                       
+       15 +                                                              
+       16 +beforeEach(function (): void {                                
+       17 +    Storage::fake('local');                                   
+       18 +    config()->set('hrm.guichet_citoyen', [                    
+       19 +        'uri' => 'https://guichet.test',                      
+       20 +        'username' => 'api-user',                             
+       21 +        'password' => 'api-key',                              
+       22 +        'timeout' => 5,                                       
+       23 +        'cache_ttl' => 0,                                     
+       24 +        'spontaneous_application_form' => 'candidature-spontan
+          +ee',                                                          
+       25 +    ]);                                                       
+       26 +    Http::fake(['guichet.test/*' => Http::response('%PDF-lette
+          +r')]);                                                        
+       27 +});                                                           
+       28 +                                                              
+       29 +/**                                                           
+       30 + * A row as SpontaneousApplicationRepository builds it.       
+       31 + *                                                            
+       32 + * @param  array<string, mixed>  $overrides                   
+       33 + * @return array<string, mixed>                               
+       34 + */                                                           
+       35 +function importableApplication(array $overrides = []): array  
+       36 +{                                                             
+       37 +    return [                                                  
+       38 +        'id' => 754,                                          
+       39 +        'number' => '193-754',                                
+       40 +        'received_at' => Carbon::parse('2026-11-30 15:58:11'),
+     … +79 lines (ctrl+o to expand)
+  ⎿  Updated modules/Hrm/tests/Feature/Filament/Pages/SpontaneousApplicatio
+     nsTest.php +36
+       2 
+       3  declare(strict_types=1);
+       4 
+       5 +use AcMarche\Hrm\Enums\StatusEnum;                             
+       6  use AcMarche\Hrm\Filament\Pages\SpontaneousApplications;
+       7 +use AcMarche\Hrm\Models\Application;                           
+       8 +use AcMarche\Hrm\Models\Employee;                              
+       9  use Filament\Actions\Testing\TestAction;
+      10  use Filament\Facades\Filament;
+      11  use Illuminate\Http\Client\Request;
+      12  use Illuminate\Support\Facades\Http;
+      13 +use Illuminate\Support\Facades\Storage;                        
+      14 
+      15  use function Pest\Livewire\livewire;
+      16 
+     ...
+      148 
+      149      Http::assertNothingSent();
+      150  });
+      151 +                                                              
+      152 +it('imports an application and then marks it as imported', fun
+          +ction (): void {                                              
+      153 +    Storage::fake('local');                                   
+      154 +    fakeGuichet([spontaneousApplication(749)]);               
+      155 +                                                              
+      156 +    livewire(SpontaneousApplications::class)                  
+      157 +        ->loadTable()                                         
+      158 +        ->callAction(TestAction::make('import')->table('749'))
+      159 +        ->assertNotified('1 candidature(s) importée(s)')      
+      160 +        ->assertActionHidden(TestAction::make('import')->table
+          +('749'));                                                     
+      161 +                                                              
+      162 +    expect(Employee::query()->where('private_email', 'marie.du
+          +pont@example.com')->first())                                  
+      163 +        ->status->toBe(StatusEnum::APPLICATION)               
+      164 +        ->applications->first()->mail_reference->toBe('Guichet
+          + citoyen 193-749');                                           
+      165 +});                                                           
+      166 +                                                              
+      167 +it('imports the selected applications in bulk', function (): v
+          +oid {                                                         
+      168 +    Storage::fake('local');                                   
+      169 +    fakeGuichet([                                             
+      170 +        spontaneousApplication(749),                          
+      171 +        spontaneousApplication(754, ['nom' => 'Martin', 'mail'
+          + => 'paul.martin@example.com']),                              
+      172 +    ]);                                                       
+     … +10 lines (ctrl+o to expand)
+  ⎿  Updated modules/Hrm/src/Services/SpontaneousApplicationImporter.php +2
+     -1
+      13  use Illuminate\Support\Facades\DB;
+      14  use Illuminate\Support\Facades\Storage;
+      15  use Illuminate\Support\Str;
+      16 +use Throwable;                                                 
+      17 
+      18  /**
+      19   * Turns a spontaneous application of the Guichet citoyen into
+          a candidate of the module.
+     ...
+      169 
+      170                  return $employee;
+      171              });
+      171 -        } catch (\Throwable $throwable) {                     
+      172 +        } catch (Throwable $throwable) {                      
+      173              if ($file !== null) {
+      174                  Storage::disk('local')->delete($file);
+      175              }
+  ⎿  Updated modules/Hrm/src/Services/SpontaneousApplicationRepository.php
+     +4 -4
+      67       *     email: ?string,
+      68       *     phone: ?string,
+      69       *     address: string,
+      70 - *     street: string,                                         
+      71 - *     postal_code: string,                                    
+      72 - *     city: string,                                           
+      73 - *     national_registry_number: ?string,                      
+      70 +     *     street: string,                                     
+      71 +     *     postal_code: string,                                
+      72 +     *     city: string,                                       
+      73 +     *     national_registry_number: ?string,                  
+      74       *     institution: ?string,
+      75       *     fields_of_work: list<string>,
+      76       *     functions: list<string>,
+
+● Bash(python3 - <<'EOF'
+      p='modules/Hrm/tests/Feature/Services/SpontaneousApplicationImporterTest.p
+      hp'…)
+  ⎿  passed 685 / 685
+  ⎿  Updated modules/Hrm/tests/Feature/Services/SpontaneousApplicationImpor
+     terTest.php +8 -2
+      23          'cache_ttl' => 0,
+      24          'spontaneous_application_form' => 'candidature-spontane
+          e',
+      25      ]);
+      26 -    Http::fake(['guichet.test/*' => Http::response('%PDF-letter
+         -')]);                                                          
+      26 +                                                               
+      27 +    /*                                                         
+      28 +     * Http::fake() appends stubs and the first match wins, so 
+         +the answer is read from the                                    
+      29 +     * test's state at request time, letting a test turn the do
+         +wnload into a failure.                                         
+      30 +     */                                                        
+      31 +    test()->letterStatus = 200;                                
+      32 +    Http::fake(fn () => Http::response(test()->letterStatus ===
+         + 200 ? '%PDF-letter' : '', test()->letterStatus));             
+      33  });
+      34 
+      35  /**
+     ...
+      115  });
+      116 
+      117  it('creates nothing when the motivation letter cannot be downl
+           oaded', function (): void {
+      112 -    Http::fake(['guichet.test/*' => Http::response('', 403)]);
+      118 +    test()->letterStatus = 403;                               
+      119 
+      120      expect(fn () => app(SpontaneousApplicationImporter::class)
+           ->import(importableApplication()))
+      121          ->toThrow(GuichetCitoyenException::class);
+
+● Tous les tests passent. Je vérifie les correspondances avec la vraie base, en
+  lecture seule.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● J'ai ajouté l'import sur la page Candidatures spontanées. Les tests passent,
+  mais je n'ai importé aucune vraie candidature : c'est à vous de faire le
+  premier essai depuis la page.
+
+  Dans la page
+
+  - Bouton « Importer » sur chaque ligne, avec une confirmation. Il disparaît
+    une fois la candidature importée.
+  - Action groupée « Importer la sélection » : vous cochez des lignes, ou « tout
+    sélectionner », même sur plusieurs pages.
+  - Colonne « Importée » et filtre « Import » (importées ou pas encore
+    importées).
+  - Après un import unique, la notification propose un lien « Voir la fiche »
+    vers le candidat.
+
+  Ce qu'un import enregistre
+
+  - Le candidat :
+    - Si une fiche a déjà le même email privé, la candidature y est rattachée et
+      la fiche ne change pas, même si c'est un agent.
+    - Sinon, une nouvelle fiche est créée avec le statut « Candidature » : nom,
+      prénom, email, téléphone (en GSM s'il commence par 04 ou +324), adresse,
+      numéro national, date de réception, et le niveau de diplôme le plus élevé
+      déclaré.
+  - Une candidature par fonction souhaitée, comme quand les RH les encodent à la
+    main. Par exemple « Secrétaire » et « Employé(e) administratif(ve) »
+    deviennent une seule candidature « Employé d’administration ». Chaque
+    candidature reçoit :
+    - l'employeur, d'après l'institution choisie (Ville, CPAS ou Rescam) ;
+    - « Candidature spontanée » coché ;
+    - la référence Guichet citoyen 193-754, qui sert à repérer les candidatures
+      déjà importées pour ne pas les importer deux fois ;
+    - des notes avec les domaines, toutes les fonctions, les diplômes, les
+      formations et l'expérience ;
+    - la lettre de motivation copiée dans hrm/candidates, ou le récapitulatif
+      PDF du Guichet s'il n'y a pas de lettre.
+  - Si le fichier ne peut pas être téléchargé, rien n'est créé pour cette
+    candidature. L'erreur s'affiche dans la notification et les autres
+    candidatures continuent d'être importées.
+
+  À vérifier avec les vraies données
+
+  - 6 fonctions n'ont pas d'équivalent dans vos fonctions : Chargé(e) de
+    communication, Surveillant(e) d'accueil, Assistant(e) maternelle, Graphiste,
+    Infographiste, Architecte. Elles apparaissent dans les notes, mais aucune
+    candidature n'est rattachée à ces fonctions. Si un candidat n'a choisi que
+    des fonctions de cette liste, il reçoit une candidature sans fonction.
+    Dites-moi s'il faut les rattacher à une fonction existante, par exemple «
+    Accueillant » ou « Autres spécifiques ».
+  - 157 candidatures n'ont pas d'institution, donc elles n'auront pas
+    d'employeur.
+
+  Le code est dans modules/Hrm/src/Services/SpontaneousApplicationImporter.php.
+  Les 685 tests du module Hrm passent, dont 6 nouveaux pour l'import. Lancez
+  aussi toute la suite avec php artisan test --compact.
+
+✻ Worked for 4m 42s · done 14:11
+
+❯ n'autorise l'import que si le statut est Réponse envoyée / Terminé            
+  Searched for 1 pattern, ran 1 shell command (ctrl+o to expand)
+
+● Bash(python3 - <<'EOF'
+      p='modules/Hrm/src/Services/SpontaneousApplicationImporter.php'…)
+  ⎿  63:                ? ['id' => '20', 'name' => 'Réponse envoyée / Termi
+     né', 'endpoint' => true]
+     {"tool":"pint","result":"fixed","files":[{"path":"modules\/Hrm\/src\/S
+     … +15 lines (ctrl+o to expand)
+  ⎿  Updated modules/Hrm/src/Services/SpontaneousApplicationImporter.php
+     +22
+      13  use Illuminate\Support\Facades\DB;
+      14  use Illuminate\Support\Facades\Storage;
+      15  use Illuminate\Support\Str;
+      16 +use InvalidArgumentException;                                  
+      17  use Throwable;
+      18 
+      19  /**
+     ...
+      27   */
+      28  final readonly class SpontaneousApplicationImporter
+      29  {
+      30 +    /**                                                        
+      31 +     * The workflow status an application must have reached on 
+         +the Guichet citoyen before it                                  
+      32 +     * may be imported: HR imports only the applications alread
+         +y answered.                                                    
+      33 +     */                                                        
+      34 +    public const IMPORTABLE_STATUS = 'Réponse envoyée / Terminé
+         +';                                                             
+      35 +                                                               
+      36      private const REFERENCE_PREFIX = 'Guichet citoyen ';
+      37 
+      38      /**
+     ...
+      110      }
+      111 
+      112      /**
+      113 +     * @param  array<string, mixed>  $application             
+      114 +     */                                                       
+      115 +    public static function hasImportableStatus(array $applicat
+          +ion): bool                                                    
+      116 +    {                                                         
+      117 +        return ($application['status'] ?? null) === self::IMPO
+          +RTABLE_STATUS;                                                
+      118 +    }                                                         
+      119 +                                                              
+      120 +    /**                                                       
+      121       * The references of the given applications already import
+           ed.
+      122       *
+      123       * @param  iterable<array<string, mixed>>  $applications
+     ...
+      152       *
+      153       * @param  array<string, mixed>  $application
+      154       *
+      155 +     * @throws InvalidArgumentException when the application h
+          +as not reached the importable status                          
+      156       * @throws GuichetCitoyenException when the attached file
+           cannot be downloaded
+      157       */
+      158      public function import(array $application): ?Employee
+     … +10 lines (ctrl+o to expand)
+  ⎿  Updated modules/Hrm/src/Filament/Pages/SpontaneousApplications.php +13
+     -1
+      176                      ->icon(Heroicon::OutlinedArrowDownOnSquare
+           Stack)
+      177                      ->requiresConfirmation()
+      178                      ->modalHeading('Importer les candidatures 
+           sélectionnées')
+      179 -                    ->modalDescription('Chaque candidat est aj
+          -outé au personnel avec le statut « Candidature », ou rattaché 
+          -à la fiche qui porte déjà son email. Les candidatures déjà imp
+          -ortées sont ignorées.')                                       
+      179 +                    ->modalDescription('Chaque candidat est aj
+          +outé au personnel avec le statut « Candidature », ou rattaché 
+          +à la fiche qui porte déjà son email. Les candidatures déjà imp
+          +ortées, ou pas encore au statut « '.SpontaneousApplicationImpo
+          +rter::IMPORTABLE_STATUS.' », sont ignorées.')                 
+      180                      ->authorize(fn (): bool => self::canAccess
+           ())
+      181                      ->action(fn (Collection $records) => $this
+           ->importApplications($records))
+      182                      ->deselectRecordsAfterCompletion(),
+     ...
+      197                      ->icon(Heroicon::OutlinedArrowDownOnSquare
+           )
+      198                      ->color('primary')
+      199                      ->visible(fn (array $record): bool => ! $r
+           ecord['is_imported'])
+      200 +                    ->disabled(fn (array $record): bool => ! S
+          +pontaneousApplicationImporter::hasImportableStatus($record))  
+      201 +                    ->tooltip(fn (array $record): ?string => S
+          +pontaneousApplicationImporter::hasImportableStatus($record)   
+      202 +                        ? null                                
+      203 +                        : 'Importable une fois au statut « '.S
+          +pontaneousApplicationImporter::IMPORTABLE_STATUS.' »')        
+      204                      ->requiresConfirmation()
+      205                      ->modalHeading(fn (array $record): string
+           => 'Importer la candidature de '.mb_trim($record['first_name']
+           .' '.$record['last_name']))
+      206                      ->modalDescription('Le candidat est ajouté
+            au personnel avec le statut « Candidature », ou rattaché à la
+            fiche qui porte déjà son email. Une candidature est créée par
+            fonction souhaitée, avec la lettre de motivation.')
+     ...
+      317          $importer = app(SpontaneousApplicationImporter::class)
+           ;
+      318          $imported = [];
+      319          $skipped = 0;
+      320 +        $notAnswered = 0;                                     
+      321          $errors = [];
+      322 
+      323          foreach ($records as $record) {
+      324 +            if (! SpontaneousApplicationImporter::hasImportabl
+          +eStatus($record)) {                                           
+      325 +                $notAnswered++;                               
+      326 +                                                              
+      327 +                continue;                                     
+      328 +            }                                                 
+      329 +                                                              
+      330              try {
+      331                  $employee = $importer->import($record);
+      332              } catch (GuichetCitoyenException $guichetCitoyenEx
+           ception) {
+     ...
+      348 
+      349          $body = collect([
+      350              $skipped > 0 ? "{$skipped} déjà importée(s), ignor
+           ée(s)." : null,
+      351 +            $notAnswered > 0 ? "{$notAnswered} pas encore au s
+          +tatut « ".SpontaneousApplicationImporter::IMPORTABLE_STATUS.' 
+          +», ignorée(s).' : null,                                       
+      352              $errors !== [] ? 'Échec : '.implode(' ; ', $errors
+           ) : null,
+      353          ])->filter()->implode(' ');
+     … +1 line (ctrl+o to expand)
+  ⎿  Updated modules/Hrm/tests/Feature/Services/SpontaneousApplicationImpor
+     terTest.php +12 -2
+      59          'diplomas' => 'Primaire, Secondaire inférieur, Secondai
+          re supérieur',
+      60          'has_trainings' => 'Non',
+      61          'experience' => 'Oui et je travaille actuellement',
+      62 -        'status' => 'Candidature reçue, en traitement',        
+      63 -        'is_closed' => false,                                  
+      62 +        'status' => 'Réponse envoyée / Terminé',               
+      63 +        'is_closed' => true,                                   
+      64          'motivation_letter' => ['filename' => 'Lettre.pdf', 'ur
+          l' => 'https://guichet.test/candidature-spontanee/754/download?
+          hash=abc'],
+      65          'summary' => null,
+      66          'backoffice_url' => null,
+     ...
+      123      expect(Employee::query()->count())->toBe(0)
+      124          ->and(Application::query()->count())->toBe(0);
+      125  });
+      126 +                                                              
+      127 +it('refuses an application not yet answered', function (): voi
+          +d {                                                           
+      128 +    expect(fn () => app(SpontaneousApplicationImporter::class)
+          +->import(importableApplication([                              
+      129 +        'status' => 'Candidature reçue, en traitement',       
+      130 +        'is_closed' => false,                                 
+      131 +    ])))->toThrow(InvalidArgumentException::class);           
+      132 +                                                              
+      133 +    expect(Employee::query()->count())->toBe(0);              
+      134 +    Http::assertNothingSent();                                
+      135 +});                                                           
+  ⎿  Updated modules/Hrm/tests/Feature/Filament/Pages/SpontaneousApplicatio
+     nsTest.php +15 -4
+      151 
+      152  it('imports an application and then marks it as imported', fun
+           ction (): void {
+      153      Storage::fake('local');
+      154 -    fakeGuichet([spontaneousApplication(749)]);               
+      154 +    fakeGuichet([spontaneousApplication(749, isClosed: true)])
+          +;                                                             
+      155 
+      156      livewire(SpontaneousApplications::class)
+      157          ->loadTable()
+     ...
+      167  it('imports the selected applications in bulk', function (): v
+           oid {
+      168      Storage::fake('local');
+      169      fakeGuichet([
+      170 -        spontaneousApplication(749),                          
+      171 -        spontaneousApplication(754, ['nom' => 'Martin', 'mail'
+          - => 'paul.martin@example.com']),                              
+      170 +        spontaneousApplication(749, isClosed: true),          
+      171 +        spontaneousApplication(754, ['nom' => 'Martin', 'mail'
+          + => 'paul.martin@example.com'], isClosed: true),              
+      172 +        spontaneousApplication(760, ['nom' => 'Leroy', 'mail' 
+          +=> 'luc.leroy@example.com']),                                 
+      173      ]);
+      174 
+      175      livewire(SpontaneousApplications::class)
+      176          ->loadTable()
+      176 -        ->selectTableRecords(['749', '754'])                  
+      177 +        ->selectTableRecords(['749', '754', '760'])           
+      178          ->callAction(TestAction::make('import_selected')->tabl
+           e()->bulk())
+      179          ->assertNotified('2 candidature(s) importée(s)');
+      180 
+      181      expect(Application::query()->pluck('mail_reference')->sort
+           ()->values()->all())
+      182          ->toBe(['Guichet citoyen 193-749', 'Guichet citoyen 19
+           3-754']);
+      183  });
+      184 +                                                              
+      185 +it('does not import an application still being processed', fun
+          +ction (): void {                                              
+      186 +    fakeGuichet([spontaneousApplication(749)]);               
+      187 +                                                              
+      188 +    livewire(SpontaneousApplications::class)                  
+      189 +        ->loadTable()                                         
+      190 +        ->assertActionDisabled(TestAction::make('import')->tab
+          +le('749'));                                                   
+      191 +                                                              
+      192 +    expect(Employee::query()->count())->toBe(0);              
+      193 +});                                                           
+
+● Un test du télétravail, sans lien avec ce changement, a échoué. Je le relance
+  seul pour voir s'il est instable.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● L'import n'est maintenant possible que pour les candidatures au statut « 
+  Réponse envoyée / Terminé ». Sur les données actuelles, 337 candidatures sont
+  importables et les 36 encore « en traitement » ne le sont pas. Les 687 tests
+  du module Hrm passent.
+
+  - Bouton « Importer » sur une ligne : il est grisé tant que la candidature n'a
+    pas ce statut, et son infobulle explique pourquoi.
+  - « Importer la sélection » : les candidatures pas encore terminées sont
+    ignorées. La notification les compte à part, par exemple « 3 pas encore au
+    statut « Réponse envoyée / Terminé », ignorée(s) ».
+  - Dans SpontaneousApplicationImporter : la règle est aussi vérifiée par
+    l'import lui-même. Une candidature au mauvais statut est refusée avant tout
+    téléchargement ou enregistrement, même si l'import est lancé ailleurs que
+    depuis la page.
+
+  La comparaison se fait sur le libellé exact du statut, défini dans
+  SpontaneousApplicationImporter::IMPORTABLE_STATUS. Si iMio renomme ce statut
+  sur le Guichet, plus rien ne sera importable : il faudra changer cette valeur.
+
+  J'ai ajouté deux tests : l'un vérifie qu'une candidature en traitement est
+  refusée, l'autre qu'elle est ignorée dans un import groupé.
+
+  Pendant un des passages de toute la suite Hrm, un test sur l'email de
+  télétravail (TeleworkNotifierTest) a échoué une fois. Il passe quand je le
+  relance seul, avec ou sans mes changements, et la suite complète passe au
+  passage suivant. Ce test semble donc instable, indépendamment de ce travail.
+
+✻ Churned for 3m 15s · done 14:29
+
+❯ 6 fonctions n'ont pas d'équivalent, si la fonction n'existe pas ajoute la     
+  dans la liste                                                                 
+
+  Searched for 1 pattern (ctrl+o to expand)
+
+● Bash(sed -n 20,30p modules/Hrm/src/Models/JobFunction.php && python3 - <<'EOF'
+      p='modules/Hrm/src/Services/SpontaneousApplicationImporter.php'…)
+  ⎿   * @property-read \Illuminate\Database\Eloquent\Collection<int, Applic
+     ation> $applications
+      */
+     … +19 lines (ctrl+o to expand)
+  ⎿  Updated modules/Hrm/src/Services/SpontaneousApplicationImporter.php
+     +17 -7
+      37 
+      38      /**
+      39       * The functions of the form, matched to the job functions
+          of the module by name.
+      40 -     * A function missing here, or whose job function no longer
+         - exists, is only kept in the notes.                            
+      40 +     * A function missing here is looked up under its own name,
+         + and any job function not found                                
+      41 +     * is added to the list, so every wished function gets its 
+         +application.                                                   
+      42       *
+      43       * @var array<string, string>
+      44       */
+     ...
+      266      private function jobFunctionIds(array $functions): array
+      267      {
+      268          $names = array_values(array_unique(array_filter(array_
+           map(
+      268 -            fn (string $function): ?string => self::JOB_FUNCTI
+          -ONS[$function] ?? null,                                       
+      269 +            fn (string $function): string => mb_trim(self::JOB
+          +_FUNCTIONS[$function] ?? $function),                          
+      270              $functions,
+      271          ))));
+      272 
+     ...
+      274              return [];
+      275          }
+      276 
+      277 +        /*                                                    
+      278 +         * Matched on the trimmed, lowercased name: some store
+          +d names carry a trailing space                                
+      279 +         * ("Autres spécifiques ").                           
+      280 +         */                                                   
+      281          $idsByName = JobFunction::query()
+      282              ->get(['id', 'name'])
+      278 -            ->mapWithKeys(fn (JobFunction $jobFunction): array
+          - => [mb_trim($jobFunction->name) => $jobFunction->id]);       
+      283 +            ->mapWithKeys(fn (JobFunction $jobFunction): array
+          + => [Str::lower(mb_trim($jobFunction->name)) => $jobFunction->
+          +id])                                                          
+      284 +            ->all();                                          
+      285 
+      280 -        return array_values(array_unique(array_filter(array_ma
+          -p(                                                            
+      281 -            fn (string $name): ?int => $idsByName[$name] ?? nu
+          -ll,                                                           
+      282 -            $names,                                           
+      283 -        ))));                                                 
+      286 +        $ids = [];                                            
+      287 +        foreach ($names as $name) {                           
+      288 +            $key = Str::lower($name);                         
+      289 +            $idsByName[$key] ??= JobFunction::query()->create(
+          +['name' => $name])->id;                                       
+      290 +            $ids[] = $idsByName[$key];                        
+      291 +        }                                                     
+     … +5 lines (ctrl+o to expand)
+  ⎿  Updated modules/Hrm/tests/Feature/Services/SpontaneousApplicationImpor
+     terTest.php +13
+       95      expect(Storage::disk('local')->get($applications->first()-
+           >file))->toBe('%PDF-letter');
+       96  });
+       97 
+       98 +it('adds a wished function missing from the job functions', fu
+          +nction (): void {                                             
+       99 +    $administration = JobFunction::factory()->create(['name' =
+          +> 'Employé d’administration']);                               
+      100 +                                                              
+      101 +    $employee = app(SpontaneousApplicationImporter::class)->im
+          +port(importableApplication([                                  
+      102 +        'functions' => ['Employé(e) administratif(ve)', 'Graph
+          +iste'],                                                       
+      103 +    ]));                                                      
+      104 +                                                              
+      105 +    $graphicDesigner = JobFunction::query()->where('name', 'Gr
+          +aphiste')->sole();                                            
+      106 +    expect($employee->applications()->pluck('job_function_id')
+          +->sort()->values()->all())                                    
+      107 +        ->toBe([$administration->id, $graphicDesigner->id])   
+      108 +        ->and(JobFunction::query()->count())->toBe(2);        
+      109 +});                                                           
+      110 +                                                              
+      111  it('attaches the application to the employee already holding t
+           he email', function (): void {
+      112      $existing = Employee::factory()->create(['private_email' =
+           > 'marie.dupont@example.com', 'status' => StatusEnum::AGENT->v
+           alue]);
+      113 
+
+● Bash(python3 - <<'EOF'
+      p='modules/Hrm/tests/Feature/Services/SpontaneousApplicationImporterTest.p
+      hp'…)
+  ⎿  {"tool":"pint","result":"passed"}passed 688 / 688
+  ⎿  Updated modules/Hrm/tests/Feature/Services/SpontaneousApplicationImpor
+     terTest.php +1 -1
+      84          ->diploma_level->toBe("Certificat d'Enseignement Second
+          aire Supérieur");
+      85 
+      86      $applications = $employee->applications()->get();
+      87 -    expect($applications->pluck('job_function_id')->sort()->val
+         -ues()->all())->toBe([$administration->id, $childcare->id])     
+      87 +    expect($applications->pluck('job_function_id')->sort()->val
+         +ues()->all())->toBe([$administration->id, $childcare->id, JobFu
+         +nction::query()->where('name', 'Graphiste')->value('id')])     
+      88          ->and($applications->every(fn (Application $application
+          ): bool => $application->is_spontaneous
+      89              && $application->employer_id === $cpas->id
+      90              && $application->mail_reference === 'Guichet citoye
+          n 193-754'
+
+● C'est fait : si une fonction souhaitée n'existe pas encore, l'import l'ajoute
+  à la liste des fonctions. Chaque fonction souhaitée a donc maintenant sa
+  propre candidature. Les 688 tests du module Hrm passent, dont un nouveau pour
+  ce cas.
+
+  Pour chaque fonction choisie sur le Guichet :
+
+  1. Si elle a un équivalent prévu (par exemple « Secrétaire » donne « Employé
+     d’administration »), c'est cette fonction qui est utilisée.
+  2. Sinon, l'import cherche une fonction existante qui porte le même nom, sans
+     tenir compte des majuscules ni des espaces en trop.
+  3. S'il n'en trouve aucune, il crée la fonction sous le nom donné par le
+     Guichet.
+
+  Les fonctions ne sont créées qu'au moment d'un import, pas à l'avance. Votre
+  liste ne contient donc pas encore les 6 fonctions : Chargé(e) de
+  communication, Surveillant(e) d'accueil, Assistant(e) maternelle, Graphiste,
+  Infographiste et Architecte. Chacune apparaîtra la première fois qu'on
+  importera une candidature qui la demande, avec ce libellé exact, accords « (e)
+  » compris. Vous pourrez les renommer ensuite.
+
+  Le changement est dans jobFunctionIds() de
+  modules/Hrm/src/Services/SpontaneousApplicationImporter.php.
+
+✻ Baked for 1m 39s · done 16:21
