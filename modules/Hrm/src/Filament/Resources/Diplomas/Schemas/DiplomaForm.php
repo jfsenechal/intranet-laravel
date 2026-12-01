@@ -15,20 +15,17 @@ final class DiplomaForm
     {
         return $schema
             ->columns(1)
-            ->components([
-                Section::make('Agent et diplôme')
-                    ->columns(2)
-                    ->schema([
-                        TextInput::make('name')
-                            ->label('Intitulé')
-                            ->required()
-                            ->maxLength(150),
-                        FileUpload::make('certificate_file')
-                            ->label('Fichier attestation')
-                            ->disk('local')
-                            ->directory(config('hrm.uploads.diplomas'))
-                            ->columnSpanFull(),
-                    ]),
+            ->schema([
+                TextInput::make('name')
+                    ->label('Intitulé')
+                    ->required()
+                    ->maxLength(150),
+                FileUpload::make('certificate_file')
+                    ->label('Fichier attestation')
+                    ->disk('local')
+                    ->directory(config('hrm.uploads.diplomas'))
+                    ->columnSpanFull(),
+
             ]);
     }
 }

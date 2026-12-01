@@ -98,6 +98,7 @@ final class ViewEmployee extends ViewRecord
                         ->icon('tabler-plus')
                         ->modal()
                         ->model(Diploma::class)
+                        ->modalHeading('Ajouter un diplôme')
                         ->schema(fn (Schema $schema) => DiplomaForm::configure($schema))
                         ->action(function (array $data) use ($employee): void {
                             $employee->diplomas()->create($data);
@@ -106,6 +107,7 @@ final class ViewEmployee extends ViewRecord
                         ->label('Ajouter une évaluation')
                         ->icon('tabler-plus')->modal()
                         ->model(Evaluation::class)
+                        ->modalHeading('Ajouter une évaluation')
                         ->schema(fn (Schema $schema) => EvaluationForm::configure($schema))
                         ->action(function (array $data) use ($employee): void {
                             $employee->evaluations()->create($data);
