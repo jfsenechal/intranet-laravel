@@ -1,0 +1,97 @@
+<?php
+
+declare(strict_types=1);
+
+namespace AcMarche\Hrm\Filament\Pages;
+
+use AcMarche\Hrm\Enums\StatusEnum;
+use AcMarche\Hrm\Models\Employee;
+use BackedEnum;
+use Filament\Pages\Page;
+use Filament\Support\Enums\FontWeight;
+use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Concerns\InteractsWithTable;
+use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Gate;
+use Override;
+use UnitEnum;
+
+/**
+ * The agents under an active contract who have no professional email encoded,
+ * but can be reached on a private address — so HR knows whose record to complete.
+ */
+final class EmployeesWithoutProfessionalEmail extends Page implements HasTable
+{
+    use InteractsWithTable;
+
+    #[Override]
+    protected static string|null|BackedEnum $navigationIcon = Heroicon::OutlinedEnvelopeOpen;
+
+    #[Override]
+    protected static ?string $navigationLabel = 'Agents sans email pro';
+
+    #[Override]
+    protected static string|null|UnitEnum $navigationGroup = 'Listing';
+
+    #[Override]
+    protected static ?int $navigationSort = 10;
+
+    #[Override]
+    protected string $view = 'hrm::filament.pages.employees-without-professional-email';
+
+    /**
+     * The rows expose private addresses, so the page stays with the HR administrators.
+     */
+    public static function canAccess(array $parameters = []): bool
+    {
+        return Gate::forUser(auth()->user())->check('hrm-administrator');
+    }
+
+    public function getTitle(): string
+    {
+        return 'Agents sans email professionnel';
+    }
+
+    public function getSubheading(): ?string
+    {
+        return 'Agents sous contrat actif dont aucun email professionnel n\'est encodé, '
+            .'mais qui disposent d\'une adresse privée.'.
+        "Cette liste servira à l'envoi des actualités";
+    }
+
+    public function table(Table $table): Table
+    {
+        return $table
+            ->query(fn (): Builder => Employee::query()
+                ->where('status', StatusEnum::AGENT->value)
+                ->whereHas('activeContracts')
+                ->where(function (Builder $query): void {
+                    $query->whereNull('professional_email')
+                        ->orWhere('professional_email', '');
+                })
+                ->whereNotNull('private_email')
+                ->where('private_email', '!=', ''))
+            ->defaultSort('last_name')
+            ->defaultPaginationPageOption(50)
+            ->emptyStateHeading('Aucun agent sans email professionnel')
+            ->columns([
+                TextColumn::make('last_name')
+                    ->label('Nom')
+                    ->weight(FontWeight::Medium)
+                    ->searchable()
+                    ->sortable(),
+                TextColumn::make('first_name')
+                    ->label('Prénom')
+                    ->searchable()
+                    ->sortable(),
+                TextColumn::make('private_email')
+                    ->label('Email privé')
+                    ->copyable()
+                    ->searchable()
+                    ->sortable(),
+            ]);
+    }
+}
