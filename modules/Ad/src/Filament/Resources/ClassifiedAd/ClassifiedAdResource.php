@@ -34,6 +34,16 @@ final class ClassifiedAdResource extends Resource
         return 'Les annonces';
     }
 
+    public static function getModelLabel(): string
+    {
+        return 'annonce';
+    }
+
+    public static function getPluralModelLabel(): string
+    {
+        return 'annonces';
+    }
+
     public static function form(Schema $schema): Schema
     {
         return ClassifiedAdForm::configure($schema);
