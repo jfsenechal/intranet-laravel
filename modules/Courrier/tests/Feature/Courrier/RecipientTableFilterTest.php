@@ -47,3 +47,26 @@ describe('receives_attachments filter', function (): void {
             ->assertCanSeeTableRecords([$withAttachments, $withoutAttachments]);
     });
 });
+
+describe('supervisor column', function (): void {
+    test('sorts recipients by their supervisor last name', function (): void {
+        $supervisorA = Recipient::factory()->create(['last_name' => 'Aubry']);
+        $supervisorZ = Recipient::factory()->create(['last_name' => 'Zola']);
+        $underZ = Recipient::factory()->create(['last_name' => 'Martin', 'supervisor_id' => $supervisorZ->id]);
+        $underA = Recipient::factory()->create(['last_name' => 'Dubois', 'supervisor_id' => $supervisorA->id]);
+
+        $sortedKeys = fn (string $direction): array => livewire(ListRecipients::class)
+            ->loadTable()
+            ->toggleAllTableColumns()
+            ->sortTable('supervisor.full_name', $direction)
+            ->instance()
+            ->getTableRecords()
+            ->modelKeys();
+
+        $ascending = $sortedKeys('asc');
+        expect(array_search($underA->id, $ascending))->toBeLessThan(array_search($underZ->id, $ascending));
+
+        $descending = $sortedKeys('desc');
+        expect(array_search($underZ->id, $descending))->toBeLessThan(array_search($underA->id, $descending));
+    });
+});

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace AcMarche\Courrier\Filament\Resources\Recipients\Tables;
 
+use AcMarche\Courrier\Models\Recipient;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
@@ -12,6 +13,7 @@ use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 
 final class RecipientTables
 {
@@ -38,7 +40,7 @@ final class RecipientTables
                     ->searchable(),
                 TextColumn::make('supervisor.full_name')
                     ->label('Superviseur')
-                    ->sortable()
+                    ->sortable(query: fn (Builder $query, string $direction): Builder => self::sortBySupervisorName($query, $direction))
                     ->toggleable(isToggledHiddenByDefault: true),
                 IconColumn::make('receives_attachments')
                     ->label('PJ')
@@ -62,5 +64,21 @@ final class RecipientTables
                     DeleteBulkAction::make(),
                 ]),
             ]);
+    }
+
+    /**
+     * full_name is an accessor, and the subquery Filament builds for a self-referencing
+     * relation compares recipients to itself, so sort on an aliased subquery instead.
+     */
+    private static function sortBySupervisorName(Builder $query, string $direction): Builder
+    {
+        return $query->orderBy(
+            Recipient::query()
+                ->from('recipients', 'supervisors')
+                ->select('supervisors.last_name')
+                ->whereColumn('supervisors.id', 'recipients.supervisor_id')
+                ->limit(1),
+            $direction,
+        );
     }
 }
