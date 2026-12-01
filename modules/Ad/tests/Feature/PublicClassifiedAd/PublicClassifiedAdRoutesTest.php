@@ -6,6 +6,7 @@ use AcMarche\Ad\Ai\ClassifiedAdModerationAgent;
 use AcMarche\Ad\Filament\Resources\ClassifiedAd\ClassifiedAdResource;
 use AcMarche\Ad\Http\Controllers\PublicClassifiedAdController;
 use AcMarche\Ad\Models\Category;
+use AcMarche\Ad\Models\Charter;
 use AcMarche\Ad\Models\ClassifiedAd;
 use AcMarche\Hrm\Enums\StatusEnum;
 use AcMarche\Hrm\Models\Contract;
@@ -173,4 +174,30 @@ it('validates the ad fields', function (): void {
             'end_date' => now()->subDay()->toDateString(),
         ]))
         ->assertSessionHasErrors(['name', 'category_id', 'end_date']);
+});
+
+it('refuses an ad when the charter is not accepted', function (): void {
+    Charter::factory()->create();
+    hrEmployee();
+
+    withSession([PublicClassifiedAdController::SESSION_KEY => 'diane@marche.be'])
+        ->post(route('ad.public.store'), publicAdPayload($this->category))
+        ->assertSessionHasErrors(['charter_accepted']);
+
+    assertDatabaseMissing(ClassifiedAd::class, ['name' => 'Vélo à vendre']);
+});
+
+it('publishes an ad once the charter is accepted', function (): void {
+    ClassifiedAdModerationAgent::fake([['compliant' => true, 'reasons' => []]]);
+    Charter::factory()->create(['title' => 'Charte interne']);
+    hrEmployee();
+
+    withSession([PublicClassifiedAdController::SESSION_KEY => 'diane@marche.be'])
+        ->get(route('ad.public.create'))
+        ->assertSeeText('Charte interne');
+
+    withSession([PublicClassifiedAdController::SESSION_KEY => 'diane@marche.be'])
+        ->post(route('ad.public.store'), publicAdPayload($this->category, ['charter_accepted' => '1']))
+        ->assertSessionHasNoErrors()
+        ->assertSessionHas('success');
 });

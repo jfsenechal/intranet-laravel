@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace AcMarche\Ad\Filament\Resources\ClassifiedAd\Schemas;
 
+use AcMarche\Ad\Models\Charter;
+use Filament\Actions\Action;
+use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\RichEditor;
@@ -16,6 +19,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Enums\Operation;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\HtmlString;
 use TangoDevIt\FilamentEmojiPicker\EmojiPickerAction;
 
 final class ClassifiedAdForm
@@ -68,6 +72,7 @@ final class ClassifiedAdForm
 
                     ])->grow(false),
                 ])->from('md'),
+                self::charterCheckbox(),
                 Callout::make('Vérification de votre annonce en cours…')
                     ->description('Nous vérifions que le texte et les pièces jointes respectent les règles de bonne conduite. Cela peut prendre quelques secondes, merci de patienter.')
                     ->icon(Heroicon::ArrowPath)
@@ -78,5 +83,30 @@ final class ClassifiedAdForm
                     ])
                     ->visibleOn([Operation::Create, Operation::Edit]),
             ]);
+    }
+
+    /**
+     * Authors must accept the charter in force before creating an ad.
+     * The acceptance is not stored on the ad.
+     */
+    private static function charterCheckbox(): Checkbox
+    {
+        return Checkbox::make('charter_accepted')
+            ->label("J'ai lu et j'accepte la charte des petites annonces")
+            ->accepted()
+            ->validationMessages(['accepted' => 'Vous devez accepter la charte pour publier une annonce.'])
+            ->dehydrated(false)
+            ->visible(fn (string $operation): bool => $operation === Operation::Create->value && Charter::current() instanceof Charter)
+            ->hintAction(
+                Action::make('readCharter')
+                    ->label('Lire la charte')
+                    ->icon(Heroicon::OutlinedDocumentText)
+                    ->modalHeading(fn (): string => Charter::current()?->title ?? 'Charte')
+                    ->modalContent(fn (): HtmlString => new HtmlString(
+                        '<div class="fi-prose">'.str(Charter::current()?->body ?? '')->sanitizeHtml().'</div>'
+                    ))
+                    ->modalSubmitAction(false)
+                    ->modalCancelActionLabel('Fermer'),
+            );
     }
 }

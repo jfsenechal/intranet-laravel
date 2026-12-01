@@ -8,6 +8,7 @@ use AcMarche\Ad\Filament\Resources\ClassifiedAd\Pages\EditClassifiedAd;
 use AcMarche\Ad\Filament\Resources\ClassifiedAd\Pages\ListClassifiedAd;
 use AcMarche\Ad\Filament\Resources\ClassifiedAd\Pages\ViewClassifiedAd;
 use AcMarche\Ad\Models\Category;
+use AcMarche\Ad\Models\Charter;
 use AcMarche\Ad\Models\ClassifiedAd;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
@@ -168,3 +169,44 @@ it('validates the form data', function (array $data, array $errors): void {
     '`category_id` is required' => [['category_id' => null], ['category_id' => 'required']],
     '`end_date` is required' => [['end_date' => null], ['end_date' => 'required']],
 ]);
+
+it('requires the charter to be accepted when creating an ad', function (): void {
+    Charter::factory()->create();
+
+    livewire(CreateClassifiedAd::class)
+        ->fillForm([
+            'name' => 'Vélo à vendre',
+            'content' => '<p>Vélo de ville.</p>',
+            'category_id' => $this->category->id,
+            'end_date' => now()->addWeek()->toDateString(),
+            'charter_accepted' => false,
+        ])
+        ->call('create')
+        ->assertHasFormErrors(['charter_accepted' => 'accepted']);
+
+    assertDatabaseMissing(ClassifiedAd::class, ['name' => 'Vélo à vendre']);
+});
+
+it('creates an ad once the charter is accepted', function (): void {
+    Charter::factory()->create();
+
+    livewire(CreateClassifiedAd::class)
+        ->fillForm([
+            'name' => 'Vélo à vendre',
+            'content' => '<p>Vélo de ville.</p>',
+            'category_id' => $this->category->id,
+            'end_date' => now()->addWeek()->toDateString(),
+            'charter_accepted' => true,
+        ])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    expect(ClassifiedAd::query()->where('name', 'Vélo à vendre')->exists())->toBeTrue();
+});
+
+it('does not ask for the charter when editing an ad', function (): void {
+    Charter::factory()->create();
+
+    livewire(EditClassifiedAd::class, ['record' => ClassifiedAd::factory()->create()->id])
+        ->assertSchemaComponentHidden('charter_accepted');
+});

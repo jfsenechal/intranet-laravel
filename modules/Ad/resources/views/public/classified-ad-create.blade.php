@@ -154,6 +154,28 @@
                             class="mt-1 block w-full text-sm"
                         >
                     </div>
+                    @if ($charter)
+                        <div class="space-y-2">
+                            <details class="rounded-md border border-gray-200 bg-gray-50 p-3 text-sm">
+                                <summary class="cursor-pointer font-medium text-pink-700">{{ $charter->title }}</summary>
+                                <div class="mt-3 space-y-2 text-gray-700">
+                                    {!! str($charter->body)->sanitizeHtml() !!}
+                                </div>
+                            </details>
+                            <label for="ad-charter" class="flex items-start gap-2 text-sm">
+                                <input
+                                    id="ad-charter"
+                                    type="checkbox"
+                                    name="charter_accepted"
+                                    value="1"
+                                    @checked(old('charter_accepted'))
+                                    required
+                                    class="mt-0.5 rounded border-gray-300 text-pink-600 focus:ring-pink-500"
+                                >
+                                <span>J'ai lu et j'accepte la charte des petites annonces</span>
+                            </label>
+                        </div>
+                    @endif
                     <button
                         type="submit"
                         class="inline-flex items-center px-4 py-2 bg-pink-600 hover:bg-pink-700 text-white text-sm font-medium rounded-md"

@@ -8,6 +8,7 @@ use AcMarche\Ad\Ai\ClassifiedAdModerator;
 use AcMarche\Ad\Events\ClassifiedAdProcessed;
 use AcMarche\Ad\Filament\Resources\ClassifiedAd\ClassifiedAdResource;
 use AcMarche\Ad\Models\Category;
+use AcMarche\Ad\Models\Charter;
 use AcMarche\Ad\Models\ClassifiedAd;
 use AcMarche\Ad\Services\SubscriptionService;
 use AcMarche\Hrm\Models\Employee;
@@ -18,6 +19,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 
 /**
  * Lets people without an intranet account post an ad, provided the email they
@@ -42,6 +44,7 @@ final class PublicClassifiedAdController extends Controller
             'employee' => $this->identifiedEmployee($request),
             'email' => $request->session()->get(self::SESSION_KEY),
             'categories' => Category::query()->orderBy('name')->pluck('name', 'id'),
+            'charter' => Charter::current(),
         ]);
     }
 
@@ -86,6 +89,9 @@ final class PublicClassifiedAdController extends Controller
             'end_date' => ['required', 'date', 'after_or_equal:today'],
             'medias' => ['nullable', 'array', 'max:5'],
             'medias.*' => ['file', 'max:10240'],
+            'charter_accepted' => Rule::when(Charter::current() instanceof Charter, ['accepted'], ['nullable']),
+        ], [
+            'charter_accepted.accepted' => 'Vous devez accepter la charte pour publier une annonce.',
         ]);
 
         $mediaPaths = array_map(
