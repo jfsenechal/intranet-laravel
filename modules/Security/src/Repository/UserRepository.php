@@ -17,7 +17,7 @@ final class UserRepository
         return User::query()
             ->orderBy('last_name')
             ->get()
-            ->mapWithKeys(fn (User $user): array => [
+            ->mapWithKeys(fn(User $user): array => [
                 $user->id => "{$user->last_name} $user->first_name",
             ])
             ->all();
@@ -36,7 +36,7 @@ final class UserRepository
         return User::query()
             ->orderBy('last_name')
             ->get()
-            ->mapWithKeys(fn (User $user): array => [
+            ->mapWithKeys(fn(User $user): array => [
                 $user->username => "{$user->last_name} $user->first_name",
             ])
             ->all();
@@ -55,14 +55,16 @@ final class UserRepository
         return User::query()->where('username', $username)->first();
     }
 
-    public static function listLdapUsersForSelect(): array
+    public static function listLdapUsersForSelect(bool $withoutMail = false): array
     {
         $users = [];
         foreach (LdapRepository::allUsers() as $userLdap) {
-            if (! $userLdap->getFirstAttribute('mail')) {
-                continue;
+            if (!$withoutMail) {
+                if (!$userLdap->getFirstAttribute('mail')) {
+                    continue;
+                }
             }
-            if (! self::isActif($userLdap)) {
+            if (!self::isActif($userLdap)) {
                 continue;
             }
             $username = $userLdap->getFirstAttribute('samaccountname');

@@ -35,7 +35,7 @@ final class ProfileForm
                             Select::make('username')
                                 ->label('Utilisateur LDAP')
                                 ->helperText('Lier à la LDAP si celle-ci existe')
-                                ->options(UserRepository::listLdapUsersForSelect())
+                                ->options(UserRepository::listLdapUsersForSelect(true))
                                 ->searchable(),
                             TextInput::make('location')
                                 ->label('Dans quel local travaillera-t-il ?')

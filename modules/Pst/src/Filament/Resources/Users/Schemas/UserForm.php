@@ -7,10 +7,8 @@ namespace AcMarche\Pst\Filament\Resources\Users\Schemas;
 use AcMarche\App\Enums\DepartmentEnum;
 use AcMarche\Pst\Models\Service;
 use AcMarche\Security\Models\Role;
-use AcMarche\Security\Repository\UserRepository;
 use App\Models\User;
 use Filament\Forms\Components\CheckboxList;
-use Filament\Forms\Components\Select;
 use Filament\Forms\Components\ToggleButtons;
 use Filament\Schemas\Schema;
 
@@ -22,7 +20,7 @@ final class UserForm
             ->schema([
                 CheckboxList::make('user_roles')
                     ->label('Rôles')
-                    ->options(fn () => Role::pluck('name', 'id'))
+                    ->options(fn() => Role::pluck('name', 'id'))
                     ->dehydrated(false),
                 ToggleButtons::make('pst_departments')
                     ->label('Département(s)')
@@ -33,28 +31,18 @@ final class UserForm
                     ])
                     ->multiple()
                     ->required()
-                    ->afterStateHydrated(fn (ToggleButtons $component, ?User $record) => $component->state($record?->pstDepartments() ?? []))
-                    ->saveRelationshipsUsing(fn (User $record, array $state) => $record->syncPstDepartments($state))
+                    ->afterStateHydrated(
+                        fn(ToggleButtons $component, ?User $record) => $component->state(
+                            $record?->pstDepartments() ?? []
+                        )
+                    )
+                    ->saveRelationshipsUsing(fn(User $record, array $state) => $record->syncPstDepartments($state))
                     ->dehydrated(false),
                 CheckboxList::make('user_services')
                     ->label('Services')
-                    ->options(fn () => Service::pluck('name', 'id'))
+                    ->options(fn() => Service::pluck('name', 'id'))
                     ->dehydrated(false)
                     ->columns(2),
-            ]);
-    }
-
-    public static function add(Schema $schema): Schema
-    {
-        return $schema
-            ->schema([
-                Select::make('username')
-                    ->label('Nom')
-                    ->options(UserRepository::listLdapUsersForSelect())
-                    ->searchable(),
-                CheckboxList::make('user_roles')
-                    ->label('Rôles')
-                    ->options(fn () => Role::pluck('name', 'id')),
             ]);
     }
 }
