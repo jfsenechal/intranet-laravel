@@ -6,6 +6,7 @@ namespace AcMarche\Courrier\Filament\Resources\IncomingMails\Pages;
 
 use AcMarche\Courrier\Filament\Actions\AskAction;
 use AcMarche\Courrier\Filament\Actions\DownloadAction;
+use AcMarche\Courrier\Filament\Actions\NotifyAction;
 use AcMarche\Courrier\Filament\Actions\ShareAction;
 use AcMarche\Courrier\Filament\Resources\IncomingMails\IncomingMailResource;
 use AcMarche\Courrier\Filament\Resources\IncomingMails\Schemas\IncomingMailInfolist;
@@ -36,6 +37,7 @@ final class ViewIncomingMail extends ViewRecord
     {
         return [
             DownloadAction::make(),
+            NotifyAction::make(),
             ShareAction::make(),
             AskAction::make(),
             Action::make('back')

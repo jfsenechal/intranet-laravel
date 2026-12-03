@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace AcMarche\Courrier\Repository;
 
+use AcMarche\Courrier\Models\IncomingMail;
 use AcMarche\Courrier\Models\Recipient;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -24,6 +25,28 @@ final class RecipientRepository
         return Recipient::query()
             ->whereNotNull('email')
             ->with('services')
+            ->get();
+    }
+
+    /**
+     * Recipients (with an email) the mail is addressed to, directly or through
+     * one of its services, as original or as copy.
+     *
+     * Services are matched without their global scopes: the notification runs
+     * from a queued job, with no authenticated user to scope them by.
+     *
+     * @return Collection<int, Recipient>
+     */
+    public static function addressedBy(IncomingMail $incomingMail): Collection
+    {
+        $serviceIds = $incomingMail->services()->withoutGlobalScopes()->pluck('courrier_services.id');
+
+        return Recipient::query()
+            ->whereNotNull('email')
+            ->where(function (Builder $query) use ($incomingMail, $serviceIds): void {
+                $query->whereHas('incomingMails', fn (Builder $relation): Builder => $relation->withoutGlobalScopes()->whereKey($incomingMail->id))
+                    ->orWhereHas('services', fn (Builder $relation): Builder => $relation->withoutGlobalScopes()->whereIn('courrier_services.id', $serviceIds));
+            })
             ->get();
     }
 

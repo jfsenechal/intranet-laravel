@@ -64,6 +64,12 @@
                             Bonjour {{ $recipient->first_name }} {{ $recipient->last_name }},
                         </p>
 
+                        @if(filled($note))
+                        <p style="margin:0 0 16px 0; background-color:#ffffff; border-left:4px solid #2563eb; padding:12px; font-family:Arial, sans-serif; font-size:15px; line-height:1.6; color:#333333;">
+                            {!! nl2br(e($note)) !!}
+                        </p>
+                        @endif
+
                         <p style="margin:0 0 16px 0; font-family:Arial, sans-serif; font-size:15px; line-height:1.6; color:#333333;">
                             Vous avez recu {{ $incomingMails->count() }} {{ $incomingMails->count() > 1 ? 'nouveaux courriers' : 'nouveau courrier' }} :
                         </p>

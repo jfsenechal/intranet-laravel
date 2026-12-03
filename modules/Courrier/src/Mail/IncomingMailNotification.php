@@ -47,6 +47,7 @@ final class IncomingMailNotification extends Mailable
         public readonly bool $includeAttachments = false,
         public readonly ?CarbonInterface $mailDate = null,
         public readonly bool $attachmentsUnavailable = false,
+        public readonly ?string $note = null,
     ) {}
 
     public function envelope(): Envelope
@@ -78,6 +79,7 @@ final class IncomingMailNotification extends Mailable
                 'attachmentsSize' => $this->attachmentsSize,
                 'attachmentsOmitted' => $this->attachmentsOmitted,
                 'attachmentsUnavailable' => $this->attachmentsUnavailable,
+                'note' => $this->note,
             ],
         );
     }
