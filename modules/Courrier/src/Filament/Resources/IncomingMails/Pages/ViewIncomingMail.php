@@ -37,7 +37,6 @@ final class ViewIncomingMail extends ViewRecord
     {
         return [
             DownloadAction::make(),
-            NotifyAction::make(),
             ShareAction::make(),
             AskAction::make(),
             Action::make('back')
@@ -45,6 +44,7 @@ final class ViewIncomingMail extends ViewRecord
                 ->icon('tabler-list')
                 ->color('info')
                 ->url(IncomingMailResource::getUrl('index')),
+            NotifyAction::make(),
             EditAction::make()
                 ->icon('tabler-edit')
                 ->color('warning'),

@@ -14,6 +14,7 @@ use Filament\Notifications\Notification;
 use Illuminate\Mail\Mailables\Address;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
+use Filament\Support\Colors\Color;
 
 final class NotifyAction
 {
@@ -28,7 +29,7 @@ final class NotifyAction
         return Action::make('notify')
             ->label('Notifier les destinataires')
             ->icon('tabler-mail-forward')
-            ->color('success')
+            ->color(Color::Pink)
             ->visible(fn (IncomingMail $record): bool => ! $record->is_draft
                 && Gate::check('courrier-administrator'))
             ->modalHeading('Notifier les destinataires')
