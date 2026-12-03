@@ -1,0 +1,649 @@
+ ▐▛███▛█   Claude Code v2.1.333
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   /var/www/intranet-laravel
+
+
+❯ /clear                                                                        
+
+❯ on souhaite améliorer la donnee diploma,                                      
+  Nous partons sur un premier menu déroulant avec les "Types de certification". 
+                                                                                
+  Un deuxième menu déroulant dans lequel nous aurions une liste de diplôme      
+  "fréquent". Jean-Phi va regarder s'il sait trouver une telle liste. L'idéal   
+  serait que nous puissions tout de même l'éditer comme nous pouvons le faire   
+  avec la liste des fonctions des candidatures par exemple.                     
+                                                                                
+  Enfin, nous garderions tout de même un champ de texte dans lequel nous        
+  pourrions renseigner/préciser ce que nous voulons.                            
+                                                                                
+  Dans cette optique, saurions-nous faire des tris/recherches selon ces trois   
+  champs différents                                                             
+  Si la finalité c'est :                                                        
+                                                                                
+  Le bourgmestre vous appelle pour savoir si on a un "bachelier en              
+  comptabilité" (exemple facile), oui c'est le nom du diplôme...                
+                                                                                
+  Quid d'un "Master en gestion des affaires"... où les compétences sont ok...   
+  j'ai l'impression qu'il y a autant de diplômes que d'écoles...                
+                                                                                
+      un menu déroulant reprenant les " Types de certification":                
+                                                                                
+  o   ex : CEB, CESI, CESS, Brevet, Graduat, Bachelier, Master, Visa,           
+  Actualisation des actes délégués, Attestation de réussite, Attestation        
+  provisoire, ... Serait-il possible de pouvoir éditer cette liste de           
+  certifications comme nous pouvons par exemple le faire avec les listes        
+  reprises dans les onglets ci-dessous :                                        
+                                                                                
+  Un  champ "libre" dans lequel nous pourrions inscrire l'intitulé du diplôme   
+  sans être limité par un menu déroulant.                                       
+  au niveau de l'uniformisation des data ? Le niveau de diplome/qualification   
+  suffit-il ou faut-il également uniformiser l'intitulé de ces diplômes,        
+  qualifications, brevets, visa etc...                                          
+  sort des stats, nombre avec piece jointe                                      
+  liste des intitules                                                           
+  Reflectionne                                                                  
+
+  Ran 4 shell commands (ctrl+o to expand)
+
+● Now the stats from the database.
+
+  Called laravel-boost 7 times · 1 failed (ctrl+o to expand)
+
+● Ce que contiennent les données aujourd'hui
+
+  ┌──────────────────────┬──────────────────────────────────────────────────┐
+  │                      │                                                  │
+  ├──────────────────────┼──────────────────────────────────────────────────┤
+  │ Diplômes encodés     │ 1 298, pour 913 personnes (dont 718 diplômes     │
+  │                      │ d'agents en service)                             │
+  ├──────────────────────┼──────────────────────────────────────────────────┤
+  │ Avec pièce jointe    │ 1 205 (93 %). 93 n'en ont pas                    │
+  ├──────────────────────┼──────────────────────────────────────────────────┤
+  │ Intitulés différents │ 748                                              │
+  ├──────────────────────┼──────────────────────────────────────────────────┤
+  │ … utilisés une seule │ 639                                              │
+  │  fois                │                                                  │
+  ├──────────────────────┼──────────────────────────────────────────────────┤
+  │ … utilisés 5 fois ou │ 29 seulement                                     │
+  │  plus                │                                                  │
+  └──────────────────────┴──────────────────────────────────────────────────┘
+
+  Les données confirment l'intuition des RH : l'intitulé libre ne permet aucune 
+  recherche fiable.
+  - « Bachelier en comptabilité » est écrit d'au moins 12 façons : Bachelier,
+    Baccalauréat, Graduat, Gradué, « Diplome graduée en comptabilité », avec ou
+    sans année…
+  - Aide-soignant(e) apparaît sous environ 60 orthographes. « Visa
+    aide-soignante » à lui seul en a 10, pour 160 lignes.
+  - La table contient aussi autre chose que des diplômes : prestations de
+    serment (38), permis et mini-pelle (47), accusés de réception de
+    valorisation des compétences, un accord d'outplacement, et des « Pas de
+    diplôme → attestation ok ».
+
+  Les intitulés les plus fréquents :
+
+  ┌─────────────────────────────────────┬────────┐
+  │              Intitulé               │ Nombre │
+  ├─────────────────────────────────────┼────────┤
+  │ CESS                                │ 91     │
+  ├─────────────────────────────────────┼────────┤
+  │ VISA d'Aide-Soignante               │ 74     │
+  ├─────────────────────────────────────┼────────┤
+  │ Visa aide-soignante                 │ 47     │
+  ├─────────────────────────────────────┼────────┤
+  │ CESS Puériculture                   │ 23     │
+  ├─────────────────────────────────────┼────────┤
+  │ PRESTATION DE SERMENT               │ 23     │
+  ├─────────────────────────────────────┼────────┤
+  │ CESI                                │ 22     │
+  ├─────────────────────────────────────┼────────┤
+  │ VISA d'aide soignante               │ 15     │
+  ├─────────────────────────────────────┼────────┤
+  │ Prestation de serment du 25/01/2021 │ 13     │
+  ├─────────────────────────────────────┼────────┤
+  │ Bachelier Assistante sociale        │ 12     │
+  ├─────────────────────────────────────┼────────┤
+  │ PERMIS BE (remorque) - 2019         │ 12     │
+  ├─────────────────────────────────────┼────────┤
+  │ …                                   │        │
+  └─────────────────────────────────────┴────────┘
+
+  Ce comptage regroupe déjà les majuscules et les espaces. Il ne regroupe pas
+  les variantes d'orthographe, qui sont le vrai problème.
+
+  La question des RH : le niveau suffit-il, ou faut-il uniformiser l'intitulé ?
+
+  Ni l'un ni l'autre seul.
+  - Le niveau seul ne suffit pas. « Bachelier » ne distingue pas un comptable
+    d'un assistant social. On ne répond donc pas au bourgmestre.
+  - Uniformiser l'intitulé complet est impossible. Comme le dit la remarque, il
+    y a autant de diplômes que d'écoles (« Master en gestion des affaires »…).
+    Une liste de diplômes complets aurait des milliers d'entrées et serait vite
+    contournée.
+
+  Ma proposition : la deuxième liste ne contient pas des diplômes, mais des 
+  domaines. On garde trois champs :
+
+  Champ: Type de certification
+  Exemple: Bachelier
+  Liste: Éditable, ~15 entrées
+  Rôle: Le niveau : CEB, CESI, CESS, Certificat de qualification, Brevet,
+    Graduat, Bachelier, Master/Licence, Visa, Actualisation des actes
+    délégués, Attestation de réussite, Attestation provisoire, Prestation de
+    serment, Permis / certificat technique, Validation des compétences, Aucun
+    diplôme
+  ────────────────────────────────────────
+  Champ: Domaine
+  Exemple: Comptabilité
+  Liste: Éditable, ~40 à 60 entrées, comme les fonctions des candidatures
+  Rôle: Le sujet : aide-soignant, assistant social, soins infirmiers,
+    puériculture, éducateur spécialisé, comptabilité, gestion / sciences
+    économiques, droit, informatique, secrétariat…
+  ────────────────────────────────────────
+  Champ: Intitulé exact
+  Exemple: Bachelier en comptabilité, option informatique (HENaLLux)
+  Liste: Texte libre, le champ actuel
+  Rôle: La précision, sans aucune contrainte
+
+  Avec ce découpage :
+  - Bourgmestre : filtre Type = Bachelier + Graduat, Domaine = Comptabilité,
+    Agents actifs. On obtient la liste en deux clics.
+  - « Master en gestion des affaires » : Type = Master, Domaine = Gestion /
+    sciences économiques. Le libellé exact reste dans le texte libre et on peut
+    toujours le chercher en plein texte.
+  - Liste des domaines : pas besoin que Jean-Phi trouve une liste officielle. Je
+    peux la construire à partir des 748 intitulés existants : c'est la liste
+    réelle de ce que la Ville et le CPAS recrutent. Les RH l'éditent ensuite.
+
+  Recherche et tri
+
+  Oui, les trois champs se filtrent et se trient. Ce serait le même mécanisme
+  que les listes déjà éditables :
+  - deux filtres à choix multiples : Type et Domaine ;
+  - une recherche texte sur l'intitulé exact ;
+  - des colonnes triables ;
+  - un filtre « Avec / sans pièce jointe » ;
+  - les filtres existants (Direction, Service, Contrat actif) et l'export XLSX,
+    auquel j'ajoute les deux colonnes.
+
+  On pourrait aussi calculer le niveau le plus élevé d'un agent, en donnant un
+  ordre aux types. Cela permettrait à terme de supprimer les champs « Niveau de
+  diplôme » des onglets Candidat, Stagiaire et Étudiant. Aujourd'hui, ce sont
+  deux listes figées dans le code (ListOptions) qui font doublon.
+
+  Reprise des 1 298 lignes existantes
+
+  L'intitulé actuel n'est jamais perdu : il devient « Intitulé exact ». Les deux
+  nouveaux champs sont pré-remplis automatiquement par mots-clés :
+  - Type : un essai rapide classe déjà environ 86 % des lignes
+    (CESS/qualification 327, Bachelier/Graduat 246, Visa 191, Master 74…). Il en
+    reste 184 non classées.
+  - Domaine : on couvre facilement les gros groupes (aide-soignant, assistant
+    social, infirmier, puériculture, comptabilité). Le reste reste vide.
+  - Pour finir à la main : un filtre « Sans type / sans domaine » et une action
+    groupée « Définir le type / le domaine » sur les lignes cochées.
+
+  Points à trancher avant de coder
+
+  1. Graduat et Bachelier : séparés comme dans la demande, ou regroupés ? Le
+     graduat est l'ancien nom du bachelier, donc un filtre qui ne prend que «
+     Bachelier » ratera les plus anciens.
+  2. Prestations de serment, permis, valorisation des compétences : on les garde
+     dans Diplômes avec leur propre type (le plus simple), ou on les déplace
+     vers les documents RH ?
+  3. Domaine obligatoire ou facultatif ? Je recommande obligatoire pour les
+     nouveaux encodages, avec une valeur « Autre », et facultatif pour
+     l'historique.
+
+  Si cette direction convient, je peux implémenter la suite : les deux listes
+  éditables, le formulaire, les filtres, l'export et la migration avec
+  pré-classement. Je peux aussi d'abord sortir la proposition de liste des
+  domaines tirée des données, pour la faire valider par les RH.
+
+✻ Sautéed for 1m 13s · done 14:57
+
+❯ sors la proposition de liste des domaines                                     
+
+  Called laravel-boost 3 times, ran 1 shell command (ctrl+o to expand)
+
+● Voici la liste. Je l'ai construite à partir des 1 298 diplômes existants :
+  chaque domaine est pré-classé par mots-clés et le chiffre indique combien de
+  diplômes actuels il récupérerait. Ces chiffres sont des estimations à vérifier
+  à la main.
+
+  Proposition : 50 domaines, en 5 groupes
+
+  Santé et soins (≈ 410)
+
+  ┌──────────────────┬──────────┬───────────────────────────────────────────┐
+  │     Domaine      │ Diplômes │       Exemples d'intitulés actuels        │
+  ├──────────────────┼──────────┼───────────────────────────────────────────┤
+  │                  │          │ Visa aide-soignante (et ses ~10           │
+  │ Aide-soignant    │ 272      │ variantes), CQ7 aide-soignante, actes     │
+  │                  │          │ délégués                                  │
+  ├──────────────────┼──────────┼───────────────────────────────────────────┤
+  │ Soins infirmiers │ 75       │ Bachelier en soins infirmiers, brevet     │
+  │                  │          │ d'infirmière, visa infirmier              │
+  ├──────────────────┼──────────┼───────────────────────────────────────────┤
+  │ Kinésithérapie   │ 9        │ Master kinésithérapeute                   │
+  ├──────────────────┼──────────┼───────────────────────────────────────────┤
+  │ Ergothérapie     │ 7        │ Bachelier ergothérapeute, visa            │
+  │                  │          │ ergothérapeute                            │
+  ├──────────────────┼──────────┼───────────────────────────────────────────┤
+  │ Logopédie        │ 7        │ Baccalauréat en logopédie                 │
+  ├──────────────────┼──────────┼───────────────────────────────────────────┤
+  │ Diététique       │ 5        │ Bachelier en diététique                   │
+  ├──────────────────┼──────────┼───────────────────────────────────────────┤
+  │ Gériatrie /      │ 6        │ Référente démence, spécialisation en      │
+  │ démence          │          │ gériatrie                                 │
+  ├──────────────────┼──────────┼───────────────────────────────────────────┤
+  │ Psychomotricité  │ 2        │                                           │
+  ├──────────────────┼──────────┼───────────────────────────────────────────┤
+  │ Santé (autre)    │ 13       │ Médecine, laboratoire, santé              │
+  │                  │          │ communautaire                             │
+  └──────────────────┴──────────┴───────────────────────────────────────────┘
+
+  Social, enfance et éducation (≈ 270)
+
+  ┌─────────────────────────┬──────────┬────────────────────────────────────┐
+  │         Domaine         │ Diplômes │              Exemples              │
+  ├─────────────────────────┼──────────┼────────────────────────────────────┤
+  │ Assistant social        │ 67       │ Bachelier AS, graduat assistante   │
+  │                         │          │ sociale                            │
+  ├─────────────────────────┼──────────┼────────────────────────────────────┤
+  │ Puériculture            │ 41       │ CESS puériculture, 7e              │
+  │                         │          │ puéricultrice                      │
+  ├─────────────────────────┼──────────┼────────────────────────────────────┤
+  │ Enseignement            │ 41       │ Institutrice maternelle ou         │
+  │                         │          │ primaire, agrégé, régendat         │
+  ├─────────────────────────┼──────────┼────────────────────────────────────┤
+  │ Éducateur / agent       │ 36       │ Bachelier éducateur spécialisé,    │
+  │ d'éducation             │          │ CESS agent d'éducation             │
+  ├─────────────────────────┼──────────┼────────────────────────────────────┤
+  │                         │          │ Auxiliaire de l'enfance,           │
+  │ Accueil de l'enfance    │ 27       │ accueillante (IFAPME),             │
+  │                         │          │ extrascolaire                      │
+  ├─────────────────────────┼──────────┼────────────────────────────────────┤
+  │ Aide familiale /        │ 12       │ Auxiliaire familiale et sanitaire  │
+  │ auxiliaire polyvalente  │          │                                    │
+  ├─────────────────────────┼──────────┼────────────────────────────────────┤
+  │ Éducation physique /    │ 14       │ Bachelier éducation physique,      │
+  │ sport                   │          │ brevet de sauvetage                │
+  ├─────────────────────────┼──────────┼────────────────────────────────────┤
+  │ Psychologie             │ 10       │                                    │
+  ├─────────────────────────┼──────────┼────────────────────────────────────┤
+  │ Animation               │ 6        │ Brevet animateur ou coordinateur   │
+  │                         │          │ de centre de vacances, BAFA        │
+  ├─────────────────────────┼──────────┼────────────────────────────────────┤
+  │ Criminologie            │ 5        │                                    │
+  ├─────────────────────────┼──────────┼────────────────────────────────────┤
+  │ Sciences de la famille  │ 4        │                                    │
+  └─────────────────────────┴──────────┴────────────────────────────────────┘
+
+  Administration et gestion (≈ 190)
+
+  ┌─────────────────────┬──────────┬────────────────────────────────────────┐
+  │       Domaine       │ Diplômes │                Exemples                │
+  ├─────────────────────┼──────────┼────────────────────────────────────────┤
+  │ Secrétariat /       │ 25       │ Secrétariat de direction, assistante   │
+  │ bureautique         │          │ de direction, sténo-dactylo            │
+  ├─────────────────────┼──────────┼────────────────────────────────────────┤
+  │ Gestion / économie  │ 22       │ Sciences de gestion, marketing,        │
+  │ / commerce          │          │ commerce extérieur                     │
+  ├─────────────────────┼──────────┼────────────────────────────────────────┤
+  │ Droit               │ 18       │                                        │
+  ├─────────────────────┼──────────┼────────────────────────────────────────┤
+  │ Ressources humaines │ 18       │ GRH, sciences du travail               │
+  ├─────────────────────┼──────────┼────────────────────────────────────────┤
+  │ Sciences humaines   │ 16       │ Histoire de l'art, géographie,         │
+  │ et sociales         │          │ sciences politiques                    │
+  ├─────────────────────┼──────────┼────────────────────────────────────────┤
+  │                     │          │ Bachelier, baccalauréat, graduat,      │
+  │ Comptabilité        │ 15       │ gradué en comptabilité, avec 13        │
+  │                     │          │ orthographes différentes               │
+  ├─────────────────────┼──────────┼────────────────────────────────────────┤
+  │ Sciences            │ 15       │ Sciences administratives, management   │
+  │ administratives     │          │ en pouvoirs locaux                     │
+  ├─────────────────────┼──────────┼────────────────────────────────────────┤
+  │ Communication       │ 14       │ Information et communication,          │
+  │                     │          │ relations publiques                    │
+  ├─────────────────────┼──────────┼────────────────────────────────────────┤
+  │ Langues             │ 9        │ Traduction, langues germaniques        │
+  ├─────────────────────┼──────────┼────────────────────────────────────────┤
+  │ Tourisme / accueil  │ 8        │                                        │
+  ├─────────────────────┼──────────┼────────────────────────────────────────┤
+  │ Informatique        │ 7        │                                        │
+  ├─────────────────────┼──────────┼────────────────────────────────────────┤
+  │ Bibliothèque /      │ 6        │                                        │
+  │ documentation       │          │                                        │
+  └─────────────────────┴──────────┴────────────────────────────────────────┘
+
+  Technique et métiers (≈ 160)
+
+  ┌─────────────────────────────┬──────────┬────────────────────────────────┐
+  │           Domaine           │ Diplômes │            Exemples            │
+  ├─────────────────────────────┼──────────┼────────────────────────────────┤
+  │ Cuisine / hôtellerie /      │ 22       │ Traiteur, cuisine de           │
+  │ restauration                │          │ collectivité, boulangerie      │
+  ├─────────────────────────────┼──────────┼────────────────────────────────┤
+  │ Conduite d'engins / permis  │ 20       │ Permis BE, mini-pelle, cariste │
+  ├─────────────────────────────┼──────────┼────────────────────────────────┤
+  │ Propreté / ouvrier          │ 16       │ Titre de compétence agent de   │
+  │ polyvalent                  │          │ propreté, fossoyeur            │
+  ├─────────────────────────────┼──────────┼────────────────────────────────┤
+  │ Mécanique / carrosserie     │ 13       │                                │
+  ├─────────────────────────────┼──────────┼────────────────────────────────┤
+  │ Horticulture / agronomie /  │ 11       │ Bachelier en agronomie,        │
+  │ espaces verts               │          │ entrepreneur de jardins        │
+  ├─────────────────────────────┼──────────┼────────────────────────────────┤
+  │ Arts / graphisme / photo    │ 11       │                                │
+  ├─────────────────────────────┼──────────┼────────────────────────────────┤
+  │ Couture / habillement /     │ 9        │                                │
+  │ coiffure                    │          │                                │
+  ├─────────────────────────────┼──────────┼────────────────────────────────┤
+  │ Sciences / ingénierie       │ 9        │ Ingénieur industriel,          │
+  │                             │          │ bioingénieur                   │
+  ├─────────────────────────────┼──────────┼────────────────────────────────┤
+  │ Sécurité / prévention       │ 8        │ Conseiller en prévention, VCA, │
+  │                             │          │  secouriste                    │
+  ├─────────────────────────────┼──────────┼────────────────────────────────┤
+  │ Menuiserie / bois           │ 7        │                                │
+  ├─────────────────────────────┼──────────┼────────────────────────────────┤
+  │ Construction / bâtiment     │ 7        │ Maçon, paveur, plafonneur      │
+  ├─────────────────────────────┼──────────┼────────────────────────────────┤
+  │ Énergie / environnement     │ 6        │ Éco-conseiller, PEB,           │
+  │                             │          │ responsable énergie            │
+  ├─────────────────────────────┼──────────┼────────────────────────────────┤
+  │ Architecture / urbanisme    │ 5        │                                │
+  ├─────────────────────────────┼──────────┼────────────────────────────────┤
+  │ Chauffage / sanitaire       │ 5        │                                │
+  ├─────────────────────────────┼──────────┼────────────────────────────────┤
+  │ Électricité /               │ 4        │                                │
+  │ électromécanique            │          │                                │
+  └─────────────────────────────┴──────────┴────────────────────────────────┘
+
+  Valeurs spéciales
+
+  ┌───────────────────┬──────────┬──────────────────────────────────────────┐
+  │      Domaine      │ Diplômes │                 Remarque                 │
+  ├───────────────────┼──────────┼──────────────────────────────────────────┤
+  │ Général (sans     │          │ Un « CESS », « CESI » ou « CEB » seul.   │
+  │ orientation)      │ 225      │ C'est une vraie valeur à garder dans la  │
+  │                   │          │ liste                                    │
+  ├───────────────────┼──────────┼──────────────────────────────────────────┤
+  │                   │          │ Prestations de serment : le type de      │
+  │ (vide)            │ 38       │ certification suffit, il n'y a pas de    │
+  │                   │          │ domaine                                  │
+  └───────────────────┴──────────┴──────────────────────────────────────────┘
+
+  À signaler aux RH
+
+  - 24 lignes ne sont pas des diplômes. Ce sont des notes encodées au mauvais
+    endroit : « DEMISSION le 21/04/2014 », « Maladie de longue durée », «
+    PENSIONNE », « CV », « Payé par le CPAS », « Nomination au 1/12/2011 », «
+    passage D.5.1… », « Délégation signature », un accord d'outplacement… Il
+    faut les supprimer ou les déplacer avant la reprise.
+  - 26 lignes (2 %) restent non classées. Elles seront à reprendre à la main.
+  - « VISA » seul (6 lignes) a été mis dans Général. Le domaine n'est pas
+    précisé, mais c'est probablement « Aide-soignant ».
+  - Le sigle « AS » est ambigu. Je l'ai lu comme aide-soignant après « Visa » et
+    comme assistant social après « Bac » ou « Bachelier ». Ce choix est à
+    confirmer.
+
+  Choix à faire pour la liste
+
+  - Taille. Une quinzaine de domaines ont moins de 8 diplômes. On pourrait les
+    regrouper pour descendre à environ 35 entrées : Kiné, Ergo, Logo, Diététique
+    et Psychomotricité dans « Paramédical » ; Criminologie et Sciences de la
+    famille dans « Psychologie / sciences humaines ». En contrepartie, le filtre
+    devient moins précis. Je recommande de garder la liste détaillée : elle
+    reste éditable, et la recherche du bourgmestre porte justement sur ce niveau
+    de précision.
+  - Les deux plus gros domaines. Aide-soignant (272) et Général (225) regroupent
+    à eux seuls 38 % des diplômes. C'est cohérent avec le personnel du CPAS
+    (maisons de repos) et du secteur ouvrier.
+
+  Je peux vous en faire un fichier XLSX (domaine → intitulés actuels rattachés),
+  que les RH corrigeraient directement avant que je code la migration.
+
+✻ Baked for 2m 16s · done 15:01
+
+❯ /export                                                                       
+  ⎿  Conversation exported to /var/www/intranet-laravel/modules/Hrm/2026-12-03-1
+     50324-local-command-caveatthe-command-below-was-run-d.txt
+
+❯ et scanner les piece jointe et faire un ocr                                   
+
+  Called laravel-boost, ran 1 shell command (ctrl+o to expand)
+
+● Courrier already has OCR and AI analysis. Let me look at what's reusable.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Courrier already has an AttachmentOcr pipeline (pdftotext with a Tesseract
+  fallback) and laravel/ai structured output that can handle this, so I'll test
+  both on a sample of real diplomas before answering. · summary
+
+  Ran 4 shell commands · 1 failed (ctrl+o to expand)
+
+● Faisabilité : oui, et la moitié du code existe déjà
+
+  Le module Courrier a déjà tout ce qu'il faut :
+  - AttachmentOcr lit le texte des PDF avec pdftotext. Pour les scans, il passe
+    par Tesseract en français. Les deux outils sont installés sur la machine.
+  - IncomingMailAnalyzer convertit la page 1 en image et l'envoie au modèle avec
+    le texte OCR (laravel/ai, réponse structurée).
+
+  Pour les diplômes, il suffit de réutiliser ces deux briques avec un autre
+  prompt.
+
+  Volume : 1 205 pièces jointes, dont 1 114 PDF et 91 images JPG ou PNG. Ce sont
+  très probablement des scans.
+
+  Je n'ai pas pu tester sur de vrais diplômes. Aucun des 1 205 fichiers n'est
+  présent sur cette machine de développement : la base pointe vers
+  hrm/diplomas/…, qui n'existe pas en local. La qualité réelle de la lecture
+  reste donc à mesurer.
+
+  Pourquoi pas l'OCR seul
+
+  Un diplôme est un document difficile pour Tesseract :
+  - polices décoratives, blason, fond guilloché ;
+  - champs remplis à la main (nom, orientation, date) ;
+  - scans de travers.
+
+  Ce qui est imprimé sera bien lu, par exemple « Certificat d'enseignement
+  secondaire supérieur ». Mais l'orientation, qui donne le domaine, est souvent
+  manuscrite ou tapée dans une case. C'est pour cette raison que Courrier envoie
+  l'image au modèle (voir .ai/rules/ai.md).
+
+  Approche proposée : le texte OCR et l'image de la page 1 partent ensemble vers
+  le modèle, qui renvoie :
+
+  ┌─────────────────────────┬───────────────────────────────────────────────┐
+  │          Champ          │                     Usage                     │
+  ├─────────────────────────┼───────────────────────────────────────────────┤
+  │ Type de certification   │ choisi dans la liste éditable                 │
+  ├─────────────────────────┼───────────────────────────────────────────────┤
+  │ Domaine                 │ choisi dans la liste éditable                 │
+  ├─────────────────────────┼───────────────────────────────────────────────┤
+  │ Intitulé exact          │ tel qu'écrit sur le document                  │
+  ├─────────────────────────┼───────────────────────────────────────────────┤
+  │ Établissement, date     │ données nouvelles, utiles pour les recherches │
+  │ d'obtention             │                                               │
+  ├─────────────────────────┼───────────────────────────────────────────────┤
+  │ Nom du titulaire        │ comparé à l'agent, pour repérer un fichier    │
+  │                         │ rattaché à la mauvaise personne               │
+  ├─────────────────────────┼───────────────────────────────────────────────┤
+  │ « Ce n'est pas un       │ repère les CV, accusés de réception, PDF qui  │
+  │ diplôme »               │ contiennent plusieurs diplômes                │
+  ├─────────────────────────┼───────────────────────────────────────────────┤
+  │ Confiance               │ pour trier ce qu'il faut revoir               │
+  └─────────────────────────┴───────────────────────────────────────────────┘
+
+  Jamais d'écriture directe : des suggestions à valider
+
+  1. Analyse. Une commande traite les fichiers en file d'attente. Elle
+     enregistre les suggestions et le texte OCR, sans toucher aux données
+     validées.
+  2. Double contrôle. On compare la suggestion de l'IA avec mon classement par
+     mots-clés sur l'intitulé.
+     - Si les deux sont d'accord (probablement la majorité, l'aide-soignant
+       notamment), la suggestion est acceptée en masse en un clic.
+     - S'ils ne sont pas d'accord, ou si la confiance est faible, la ligne passe
+       en revue manuelle dans un filtre « À valider ».
+  3. Bonus : recherche dans le contenu des diplômes. Le texte OCR est conservé.
+     On peut donc aussi chercher dans le contenu des scans, et pas seulement
+     dans l'intitulé encodé.
+  4. Pour les nouveaux diplômes. Un bouton « Analyser » sur le fichier envoyé
+     pré-remplit le formulaire. C'est là que se trouve le gain durable : les
+     données restent propres sans effort.
+
+  Les points bloquants
+
+  1. Données personnelles (le point principal). Un diplôme contient le nom, la
+     date et le lieu de naissance. Les envoyer à OpenAI va plus loin que pour le
+     courrier : ce sont des données RH. Il faut l'accord du DPO. Trois options
+     :
+     - a. OpenAI ou Anthropic, avec l'accord du DPO : c'est la meilleure
+       qualité.
+     - b. Un modèle local via Ollama, que laravel/ai supporte : rien ne sort du
+       serveur, mais la qualité est moindre et il faut une machine capable de le
+       faire tourner.
+     - c. Tesseract seul plus mes règles par mots-clés : tout reste local et
+       c'est gratuit, mais la qualité est nettement moindre.
+  2. Coût (option a). Avec un petit modèle, environ 1 200 analyses d'une image
+     plus du texte devraient rester modestes, de l'ordre de quelques dizaines
+     d'euros au maximum. C'est une estimation à vérifier sur l'échantillon.
+  3. Accès aux fichiers. Le traitement doit tourner sur le serveur de
+     production, ou sur une copie d'échantillon ici.
+
+  Prochaine étape proposée
+
+  Faire un essai sur environ 30 diplômes avant de décider. Il faudrait copier
+  une trentaine de fichiers de storage/app/private/hrm/diplomas/ depuis la
+  production vers cette machine. J'écris alors une commande à blanc qui sort un
+  tableau : intitulé encodé, suggestion OCR seule, suggestion IA, lu
+  correctement ou non. On aura des chiffres réels de qualité pour chaque option,
+  et une base concrète pour la discussion avec le DPO.
+
+  Quelle option voulez-vous que je teste : (a), (b), (c), ou plusieurs pour les
+  comparer ?
+
+✻ Baked for 58s · done 15:17
+
+❯ dans le dossier storage/app/private/hrm/diplomas/                             
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● All 1 228 files are there. I'll start with the local test only (option c,
+  Tesseract): nothing leaves the machine until the question of sending data to
+  an AI provider is settled.
+
+  Ran 4 shell commands (ctrl+o to expand)
+
+● Typed and printed documents read well, but many scans are upside down, so I'm
+  checking whether automatic orientation detection corrects that. · summary
+
+  Ran 3 shell commands (ctrl+o to expand)
+
+● With the orientation corrected, the reading is excellent. I'll rerun the whole
+  sample with automatic rotation.
+
+  Ran 4 shell commands, wrote 1 memory (ctrl+o to expand)
+
+● J'ai testé l'OCR en local, avec Tesseract seulement, sur 30 diplômes tirés au
+  hasard parmi les 1 228 fichiers. Rien n'a été envoyé à un service externe.
+
+  Ce que montre le test
+
+  Les fichiers
+  - 95 % des PDF sont des scans sans texte : 54 sur 1 131 ont une couche de
+    texte. Il faut donc l'OCR pour presque tout.
+  - Environ un scan sur trois est tourné à 90°, 180° ou 270°. Sans correction,
+    Tesseract rend du charabia, et c'est aussi le cas de l'AttachmentOcr actuel
+    de Courrier. La détection d'orientation de Tesseract corrige presque tout.
+    Elle s'est trompée une fois (elle donnait 90° au lieu de 180°) : il faudra
+    essayer les 4 sens et garder le plus lisible.
+
+  Résultat sur les 30 diplômes
+
+  ┌─────────────────────────────────────────────────────────────┬────────┐
+  │                          Résultat                           │ Nombre │
+  ├─────────────────────────────────────────────────────────────┼────────┤
+  │ Lisible, le type et le domaine se lisent clairement         │ 26     │
+  ├─────────────────────────────────────────────────────────────┼────────┤
+  │ Repéré comme n'étant pas un diplôme                         │ 2      │
+  ├─────────────────────────────────────────────────────────────┼────────┤
+  │ Rotation ratée au premier passage, lisible après correction │ 1      │
+  ├─────────────────────────────────────────────────────────────┼────────┤
+  │ Photo illisible                                             │ 1      │
+  └─────────────────────────────────────────────────────────────┴────────┘
+
+  Les documents officiels se lisent très bien :
+  - les visas du SPF Santé publique ;
+  - les certificats de la Communauté française, qui indiquent « Orientation
+    d'études : Puériculteur » ou « Section : Soins infirmiers » ;
+  - les diplômes récents des hautes écoles, qui portent « le grade académique
+    de… ».
+
+  Le document contredit parfois l'intitulé encodé. Rien que sur ces 30 :
+
+  ┌───────────────────────────────┬─────────────────────────────────────────┐
+  │            Encodé             │         Ce que dit le document          │
+  ├───────────────────────────────┼─────────────────────────────────────────┤
+  │ « CEB »                       │ un courriel sur un « état des           │
+  │                               │ prestations » : mauvais fichier         │
+  ├───────────────────────────────┼─────────────────────────────────────────┤
+  │ « CESS »                      │ un certificat de qualification de 7e en │
+  │                               │  puériculture                           │
+  ├───────────────────────────────┼─────────────────────────────────────────┤
+  │ « CESS »                      │ un DAES (diplôme d'aptitude à           │
+  │                               │ l'enseignement supérieur)               │
+  ├───────────────────────────────┼─────────────────────────────────────────┤
+  │ « Certificat qualification    │ une attestation de réussite, section    │
+  │ aide-soignante »              │ soins infirmiers                        │
+  └───────────────────────────────┴─────────────────────────────────────────┘
+
+  L'OCR sert donc aussi à corriger les données, pas seulement à les compléter.
+
+  Temps : environ 4 secondes par fichier, donc à peu près 1 h 30 pour tout le
+  dossier, en tâche de fond.
+
+  Deux constats qui changent le plan
+
+  1. Tesseract lit bien le texte, mais n'en tire pas les champs. Le texte
+     contient aussi la liste des cours suivis : un graduat en tourisme mentionne
+     « Comptabilité, Droit, Marketing ». Mes règles par mots-clés se
+     tromperaient donc. Pour extraire type, domaine, intitulé, établissement et
+     date, il faut un modèle de langage.
+     - Cette machine (12 cœurs, 15 Go de RAM, sans Ollama) n'est pas adaptée
+       pour faire tourner un modèle local.
+     - Le choix est donc entre un fournisseur externe, avec l'accord du DPO, et
+       des règles plus faibles.
+  2. Les diplômes contiennent le numéro de registre national, en plus du nom et
+     de la date de naissance. Si on conserve le texte OCR, par exemple pour la
+     recherche, il faut masquer ce numéro avant de l'enregistrer. C'est un
+     argument de plus pour passer par le DPO avant d'envoyer quoi que ce soit à
+     OpenAI ou Anthropic.
+
+  Proposition
+
+  1. OCR local sur tout le dossier, sans risque. Une commande hrm:diplomas-ocr
+     en file d'attente, qui réutilise les outils de Courrier avec la correction
+     d'orientation en plus. Elle stocke le texte avec le numéro de registre
+     national masqué. Le résultat est utilisable tout de suite :
+     - recherche dans le contenu des diplômes ;
+     - repérage des fichiers qui ne sont pas des diplômes ;
+     - repérage des fichiers illisibles.
+  2. Extraction par IA, seulement après l'accord du DPO. Elle s'applique au
+     texte masqué, avec l'image si nécessaire, et produit des suggestions de
+     type, domaine et intitulé à valider, comme décrit précédemment.
+
+  Les textes OCR du test, qui contiennent des données personnelles, sont dans
+  /tmp/claude-1002/s/666087038734/scratchpad/ocr2/. Je peux les supprimer dès
+  maintenant si vous préférez.
+
+  Je commence par l'étape 1 ?
+
+✻ Crunched for 5m 45s · done 15:26
