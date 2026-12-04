@@ -289,12 +289,15 @@ final class SpontaneousApplications extends Page implements HasTable
     }
 
     /**
+     * Filament does not hand the table's defaultSort() to a records() callback: with no
+     * sort column chosen, fall back to the most recent applications first.
+     *
      * @param  Collection<int|string, array<string, mixed>>  $records
      * @return Collection<int|string, array<string, mixed>>
      */
     private static function sort(Collection $records, ?string $sortColumn, ?string $sortDirection): Collection
     {
-        $descending = $sortDirection === 'desc';
+        $descending = $sortColumn === null || $sortDirection === 'desc';
 
         return match ($sortColumn) {
             'last_name' => $records->sortBy(

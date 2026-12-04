@@ -87,6 +87,18 @@ it('lists the applications read from the Guichet citoyen', function (): void {
         ->assertSee('Administratif');
 });
 
+it('lists the most recent applications first', function (): void {
+    fakeGuichet([
+        [...spontaneousApplication(749), 'receipt_time' => '2026-10-01T09:00:00'],
+        [...spontaneousApplication(754), 'receipt_time' => '2026-11-30T15:58:11'],
+        [...spontaneousApplication(760), 'receipt_time' => '2026-11-02T11:30:00'],
+    ]);
+
+    livewire(SpontaneousApplications::class)
+        ->loadTable()
+        ->assertCanSeeTableRecords(['754', '760', '749'], inOrder: true);
+});
+
 it('filters the applications by field of work', function (): void {
     fakeGuichet([
         spontaneousApplication(749),
