@@ -10,6 +10,7 @@ use AcMarche\Hrm\Models\Application;
 use AcMarche\Hrm\Models\Employee;
 use AcMarche\Hrm\Models\Employer;
 use AcMarche\Hrm\Models\JobFunction;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -24,6 +25,11 @@ use Throwable;
  * hand, so the candidate shows up under every function they asked for. The Guichet number is
  * kept as the mail reference ("Guichet citoyen 193-754"), which is how an application already
  * imported is recognised.
+ *
+ * The rest of the form follows the candidate: the birth date on the record, the answers that
+ * have no column of their own (nationality, licence, languages, studies, jobs, comment) in the
+ * notes, each diploma and certified training as a diploma with its copy, and the CV, other
+ * documents and summary PDF of the Guichet as documents.
  */
 final readonly class SpontaneousApplicationImporter
 {
@@ -103,6 +109,8 @@ final readonly class SpontaneousApplicationImporter
         'Pas de diplôme' => 'Néant',
     ];
 
+    private const DATE_FORMAT = 'd/m/Y';
+
     public function __construct(private GuichetCitoyenClient $client) {}
 
     public static function reference(array $application): string
@@ -168,10 +176,14 @@ final readonly class SpontaneousApplicationImporter
             return null;
         }
 
-        $file = $this->storeFile($application);
+        $storedFiles = [];
 
         try {
-            return DB::connection((new Employee)->getConnectionName())->transaction(function () use ($application, $file): Employee {
+            $file = $this->storeApplicationFile($application, $storedFiles);
+            $diplomas = $this->storeDiplomas($application, $storedFiles);
+            $documents = $this->storeDocuments($application, $storedFiles);
+
+            return DB::connection((new Employee)->getConnectionName())->transaction(function () use ($application, $file, $diplomas, $documents): Employee {
                 $employee = $this->findOrCreateCandidate($application);
 
                 $jobFunctionIds = $this->jobFunctionIds($application['functions']);
@@ -190,12 +202,23 @@ final readonly class SpontaneousApplicationImporter
                     ]);
                 }
 
+                foreach ($diplomas as $diploma) {
+                    $employee->diplomas()->create($diploma);
+                }
+
+                foreach ($documents as $document) {
+                    $employee->documents()->create($document);
+                }
+
+                $profile = $this->profile($application);
+                if ($profile !== '') {
+                    $employee->update(['notes' => mb_trim(($employee->notes ?? '').$profile)]);
+                }
+
                 return $employee;
             });
         } catch (Throwable $throwable) {
-            if ($file !== null) {
-                Storage::disk('local')->delete($file);
-            }
+            Storage::disk('local')->delete($storedFiles);
 
             throw $throwable;
         }
@@ -229,10 +252,16 @@ final readonly class SpontaneousApplicationImporter
             'postal_code' => is_numeric($application['postal_code']) ? (int) $application['postal_code'] : null,
             'city' => $application['city'] ?: null,
             'national_registry_number' => $application['national_registry_number'] ?: null,
+            'birth_date' => $application['birth_date'] ?? null,
             'diploma_level' => $this->diplomaLevel($application['diplomas']),
             'received_at' => $application['received_at'] ?? now(),
-            'user_add' => auth()->user()?->username ?? 'guichet-citoyen',
+            'user_add' => $this->userAdd(),
         ]);
+    }
+
+    private function userAdd(): string
+    {
+        return auth()->user()?->username ?? 'guichet-citoyen';
     }
 
     /**
@@ -240,21 +269,127 @@ final readonly class SpontaneousApplicationImporter
      * copied to the candidates directory.
      *
      * @param  array<string, mixed>  $application
+     * @param  list<string>  $storedFiles
      *
      * @throws GuichetCitoyenException
      */
-    private function storeFile(array $application): ?string
+    private function storeApplicationFile(array $application, array &$storedFiles): ?string
     {
         $file = $application['motivation_letter'] ?? $application['summary'] ?? null;
 
-        if ($file === null) {
-            return null;
+        return $file === null ? null : $this->storeFile($file, 'candidates', $storedFiles);
+    }
+
+    /**
+     * The secondary and higher studies, and the trainings that ended with a certificate, with
+     * the copy of their diploma.
+     *
+     * @param  array<string, mixed>  $application
+     * @param  list<string>  $storedFiles
+     * @return list<array{name: string, certificate_file: ?string, user_add: string}>
+     *
+     * @throws GuichetCitoyenException
+     */
+    private function storeDiplomas(array $application, array &$storedFiles): array
+    {
+        $diplomas = [];
+
+        $secondary = $application['secondary_studies'] ?? null;
+        if ($secondary !== null) {
+            $diplomas[] = [
+                'name' => $this->describe('Secondaire supérieur', [
+                    $secondary['orientation'],
+                    $secondary['option'] === null ? null : 'option '.$secondary['option'],
+                    $secondary['school'],
+                ], $secondary['obtained_at']),
+                'file' => $secondary['file'],
+            ];
         }
 
+        foreach ($application['higher_studies'] ?? [] as $study) {
+            $diplomas[] = [
+                'name' => $this->describe($study['level'], [
+                    $study['title'],
+                    $study['option'] === null ? null : 'option '.$study['option'],
+                    $study['school'],
+                ], $study['obtained_at']),
+                'file' => $study['file'],
+            ];
+        }
+
+        foreach ($application['trainings'] ?? [] as $training) {
+            if ($training['is_certified'] !== 'Oui' && $training['file'] === null) {
+                continue;
+            }
+            $diplomas[] = [
+                'name' => $this->describe('Formation', [$training['title'], $training['school']], $training['obtained_at']),
+                'file' => $training['file'],
+            ];
+        }
+
+        $records = [];
+        foreach ($diplomas as $diploma) {
+            $records[] = [
+                'name' => Str::limit($diploma['name'], 150, ''),
+                'certificate_file' => $diploma['file'] === null ? null : $this->storeFile($diploma['file'], 'diplomas', $storedFiles),
+                'user_add' => $this->userAdd(),
+            ];
+        }
+
+        return $records;
+    }
+
+    /**
+     * The CV, the other documents and the summary PDF of the Guichet.
+     *
+     * @param  array<string, mixed>  $application
+     * @param  list<string>  $storedFiles
+     * @return list<array{name: string, file_name: string, mime: string, notes: string}>
+     *
+     * @throws GuichetCitoyenException
+     */
+    private function storeDocuments(array $application, array &$storedFiles): array
+    {
+        $files = [];
+        if (($application['curriculum_vitae'] ?? null) !== null) {
+            $files[] = ['Curriculum vitae', $application['curriculum_vitae']];
+        }
+        foreach ($application['other_documents'] ?? [] as $document) {
+            $files[] = ['Autre document', $document];
+        }
+        if (($application['summary'] ?? null) !== null) {
+            $files[] = ['Récapitulatif de la candidature', $application['summary']];
+        }
+
+        $documents = [];
+        foreach ($files as [$label, $file]) {
+            $path = $this->storeFile($file, 'documents', $storedFiles);
+            $documents[] = [
+                'name' => Str::limit($label.' - '.$file['filename'], 150, ''),
+                'file_name' => $path,
+                'mime' => Storage::disk('local')->mimeType($path) ?: '',
+                'notes' => 'Guichet citoyen n°'.$application['number'],
+            ];
+        }
+
+        return $documents;
+    }
+
+    /**
+     * Download a file of the Guichet into one of the upload directories of the module.
+     *
+     * @param  array{filename: string, url: string}  $file
+     * @param  list<string>  $storedFiles  Every path written, to remove them if the import fails.
+     *
+     * @throws GuichetCitoyenException
+     */
+    private function storeFile(array $file, string $directory, array &$storedFiles): string
+    {
         $extension = Str::lower(pathinfo($file['filename'], PATHINFO_EXTENSION)) ?: 'pdf';
-        $path = mb_rtrim((string) config('hrm.uploads.candidates'), '/').'/'.Str::random(40).'.'.$extension;
+        $path = mb_rtrim((string) config('hrm.uploads.'.$directory), '/').'/'.Str::random(40).'.'.$extension;
 
         Storage::disk('local')->put($path, $this->client->downloadFile($file['url']));
+        $storedFiles[] = $path;
 
         return $path;
     }
@@ -309,6 +444,114 @@ final readonly class SpontaneousApplicationImporter
         }
 
         return null;
+    }
+
+    /**
+     * The answers of the form that have no column of their own, appended to the candidate's notes.
+     *
+     * @param  array<string, mixed>  $application
+     */
+    private function profile(array $application): string
+    {
+        $lines = [];
+
+        foreach ([
+            'Nationalité' => $application['nationality'] ?? null,
+            'Permis de conduire' => $application['driving_licences'] ?? null,
+            'Possède un véhicule' => $application['has_vehicle'] ?? null,
+            "Reconnu par l'AVIQ" => $application['is_aviq_recognised'] ?? null,
+            'Langues' => implode(', ', $application['languages'] ?? []) ?: null,
+        ] as $label => $value) {
+            if ($value !== null) {
+                $lines[] = e($label.' : '.$value);
+            }
+        }
+
+        $secondary = $application['secondary_studies'] ?? null;
+        if ($secondary !== null) {
+            $lines[] = e('Études secondaires : '.$this->describe($secondary['orientation'] ?? 'Secondaire', [
+                $secondary['option'] === null ? null : 'option '.$secondary['option'],
+                $secondary['school'],
+            ], $secondary['obtained_at']));
+        }
+
+        foreach ($application['higher_studies'] ?? [] as $study) {
+            $lines[] = e($study['level'].' : '.$this->describe((string) $study['title'], [
+                $study['option'] === null ? null : 'option '.$study['option'],
+                $study['school'],
+            ], $study['obtained_at']));
+        }
+
+        foreach ($application['trainings'] ?? [] as $training) {
+            $certificate = $training['is_certified'] === null ? null : 'certificat obtenu : '.$training['is_certified'];
+            $lines[] = e('Formation : '.$this->describe((string) $training['title'], [$training['school'], $certificate], $training['obtained_at']));
+        }
+
+        $job = $application['current_job'] ?? null;
+        if ($job !== null) {
+            $lines[] = $this->jobLine('Emploi actuel', $job, $this->period('depuis le', $job['started_at']));
+        }
+
+        foreach ($application['previous_jobs'] ?? [] as $previousJob) {
+            $period = $previousJob['ended_at'] === null
+                ? $this->period('depuis le', $previousJob['started_at'])
+                : mb_trim($this->period('du', $previousJob['started_at']).' '.$this->period('au', $previousJob['ended_at']));
+            $lines[] = $this->jobLine('Emploi précédent', $previousJob, $period);
+        }
+
+        if (($application['comment'] ?? null) !== null) {
+            $lines[] = e('Commentaire : ').nl2br(e($application['comment']), false);
+        }
+
+        if ($lines === []) {
+            return '';
+        }
+
+        $title = 'Candidature spontanée du Guichet citoyen n°'.$application['number'];
+
+        return '<p><strong>'.e($title).'</strong></p>'
+            .implode('', array_map(fn (string $line): string => '<p>'.$line.'</p>', $lines));
+    }
+
+    /**
+     * @param  array{profession: ?string, employer: ?string, missions: ?string}  $job
+     */
+    private function jobLine(string $label, array $job, string $period): string
+    {
+        $line = e($label.' : '.implode(', ', array_filter([
+            $job['profession'],
+            $job['employer'] === null ? null : 'chez '.$job['employer'],
+            $period ?: null,
+        ])));
+
+        return $job['missions'] === null ? $line : $line.'<br>'.nl2br(e($job['missions']), false);
+    }
+
+    /**
+     * "Supérieur type court - Gestion informatique, option Programmation, IESN (22/06/2003)"
+     *
+     * @param  list<?string>  $details
+     */
+    private function describe(string $subject, array $details, ?string $date): string
+    {
+        $details = array_filter($details);
+        $text = $details === [] ? $subject : $subject.' - '.implode(', ', $details);
+
+        return $date === null ? $text : $text.' ('.$this->formatDate($date).')';
+    }
+
+    private function period(string $prefix, ?string $date): string
+    {
+        return $date === null ? '' : $prefix.' '.$this->formatDate($date);
+    }
+
+    private function formatDate(string $date): string
+    {
+        try {
+            return Carbon::parse($date)->format(self::DATE_FORMAT);
+        } catch (Throwable) {
+            return $date;
+        }
     }
 
     /**

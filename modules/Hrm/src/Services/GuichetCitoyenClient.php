@@ -22,6 +22,11 @@ final readonly class GuichetCitoyenClient
      */
     public const PAGE_SIZE = 100;
 
+    /**
+     * Redirects followed when downloading a file, all on the platform itself.
+     */
+    private const MAX_FILE_REDIRECTS = 3;
+
     public function __construct(
         private string $baseUri,
         private ?string $username,
@@ -133,19 +138,33 @@ final readonly class GuichetCitoyenClient
      * the API credentials, so files cannot be linked to directly. Only URLs on the platform
      * itself are fetched, so the credentials are never sent anywhere else.
      *
-     * The URL is sent as is: its query string carries the hash that identifies the file.
+     * The URL is sent as is: its query string carries the hash that identifies the file. The
+     * files of a block of fields ("?f=…") answer with a redirect to "/files/…", which is followed
+     * as long as it stays on the platform.
      *
      * @throws GuichetCitoyenException
      */
     public function downloadFile(string $url): string
     {
-        if (! str_starts_with($url, $this->baseUri.'/')) {
-            throw new GuichetCitoyenException("Le fichier {$url} n'est pas hébergé sur le Guichet citoyen.");
+        for ($redirects = 0; $redirects <= self::MAX_FILE_REDIRECTS; $redirects++) {
+            if (! str_starts_with($url, $this->baseUri.'/')) {
+                throw new GuichetCitoyenException("Le fichier {$url} n'est pas hébergé sur le Guichet citoyen.");
+            }
+
+            if (str_starts_with($url, $this->baseUri.'/login')) {
+                throw new GuichetCitoyenException("Le Guichet citoyen a renvoyé le téléchargement du fichier vers sa page de connexion: l'accès API n'y a pas droit.");
+            }
+
+            $response = $this->request($url);
+
+            if (! $response->redirect()) {
+                break;
+            }
+
+            $url = (string) $response->header('Location');
         }
 
-        $response = $this->request($url);
-
-        if ($response->failed()) {
+        if (! $response->successful()) {
             throw new GuichetCitoyenException("Le Guichet citoyen a refusé le téléchargement du fichier (HTTP {$response->status()}).");
         }
 

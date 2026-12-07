@@ -184,6 +184,125 @@ it('imports an application and then opens the candidate record', function (): vo
         ->assertActionHidden(TestAction::make('import')->table('749'));
 });
 
+/**
+ * The answers of 193-755 as the platform sends them once every field has a varname.
+ *
+ * @return array<string, mixed>
+ */
+function completeApplicationFields(): array
+{
+    $file = fn (string $filename, string $query): array => [
+        'filename' => $filename,
+        'url' => GUICHET_URI."/candidature-spontanee/755/download?{$query}",
+    ];
+
+    return [
+        'date_naissance' => '1979-10-01',
+        'nationalite' => 'belge',
+        'permis_conduire' => 'B',
+        'has_vehicule' => 'Oui',
+        'aviq' => 'Oui',
+        'langues_parlees_digests' => ['Albanais : Moyen', 'Anglais : Bien'],
+        'has_formations' => 'Oui',
+        'orientation_secondaire' => 'Général',
+        'option_secondaire' => 'Sciences eco',
+        'etablissement_secondaire' => 'ISR',
+        'date_diplome_secondaire' => '1997-06-20',
+        'fichier_diplome_secondaire' => $file('Secondaire.pdf', 'hash=secondary'),
+        'etablissement_graduat_raw' => [[
+            'imio_diplome_etablissement' => 'IESN',
+            'imio_diplome_nom' => 'Gestion informatique',
+            'imio_diplome_option' => 'Programmation',
+            'imio_diplome_date_obtention' => '2003-06-22',
+            'imio_diplome_fichier' => $file('Graduat.pdf', 'f=259$0$graduat'),
+        ]],
+        'etablissement_graduat' => 'iMio - Etablissement Diplome',
+        'autres_formations_raw' => [[
+            'imio_intitule_formation' => 'Formation XML',
+            'imio_etablissement_formation' => 'Charleroi Gosselies',
+            'imio_autres_formations' => 'Oui',
+            'imio_date_obtention_formation' => '2020-05-15',
+            'imio_fichier_formation' => $file('XML.pdf', 'f=263$0$training'),
+        ]],
+        'current_emploi_profession' => 'Webmaster',
+        'current_emploi_employeur' => 'Ville de Charleroi',
+        'current_emploi_date_entree' => '2022-06-12',
+        'current_emploi_description' => "Créer site web\nCréer applications",
+        'emplois_precedents_raw' => [[
+            'imio_emplois_profession' => 'Fleuriste',
+            'imio_emplois_employeur' => 'Floreal',
+            'imio_emplois_date_entree' => '2024-10-05',
+            'imio_emplois_date_sortie' => '2024-10-07',
+            'imio_emplois_mission' => 'Créer des bouquets',
+        ]],
+        'curriculum_vitae_fichier' => $file('CV.pdf', 'hash=cv'),
+        'autres_documents_raw' => [['fichier' => $file('Annexe.pdf', 'f=273$0$other')]],
+        'commentaire_global' => 'Je voudrais un poste de chef',
+    ];
+}
+
+it('imports every answer of the form with the candidate', function (): void {
+    Storage::fake('local');
+    $submission = spontaneousApplication(755, completeApplicationFields(), isClosed: true);
+    $submission['workflow']['fields']['recapitulatif'] = [
+        'filename' => 'Document_recapitulatif_CandiSpon.pdf',
+        'url' => GUICHET_URI.'/candidature-spontanee/755/download?hash=summary',
+    ];
+    fakeGuichet([$submission]);
+
+    livewire(SpontaneousApplications::class)
+        ->loadTable()
+        ->callAction(TestAction::make('import')->table('755'));
+
+    $employee = Employee::query()->where('private_email', 'marie.dupont@example.com')->sole();
+
+    expect($employee->birth_date->toDateString())->toBe('1979-10-01')
+        ->and($employee->notes)->toContain('Nationalité : belge')
+        ->toContain('Permis de conduire : B')
+        ->toContain('Possède un véhicule : Oui')
+        ->toContain('Reconnu par l&#039;AVIQ : Oui')
+        ->toContain('Langues : Albanais : Moyen, Anglais : Bien')
+        ->toContain('Études secondaires : Général - option Sciences eco, ISR (20/06/1997)')
+        ->toContain('Supérieur type court : Gestion informatique - option Programmation, IESN (22/06/2003)')
+        ->toContain('Formation : Formation XML - Charleroi Gosselies, certificat obtenu : Oui (15/05/2020)')
+        ->toContain('Emploi actuel : Webmaster, chez Ville de Charleroi, depuis le 12/06/2022<br>Créer site web<br>')
+        ->toContain('Emploi précédent : Fleuriste, chez Floreal, du 05/10/2024 au 07/10/2024<br>Créer des bouquets')
+        ->toContain('Commentaire : Je voudrais un poste de chef')
+        ->and($employee->applications()->sole()->notes)->toContain('Formations suivies : Oui');
+
+    expect($employee->diplomas()->orderBy('id')->pluck('name')->all())->toBe([
+        'Secondaire supérieur - Général, option Sciences eco, ISR (20/06/1997)',
+        'Supérieur type court - Gestion informatique, option Programmation, IESN (22/06/2003)',
+        'Formation - Formation XML, Charleroi Gosselies (15/05/2020)',
+    ])->and($employee->documents()->orderBy('id')->pluck('name')->all())->toBe([
+        'Curriculum vitae - CV.pdf',
+        'Autre document - Annexe.pdf',
+        'Récapitulatif de la candidature - Document_recapitulatif_CandiSpon.pdf',
+    ]);
+
+    foreach ([...$employee->diplomas()->pluck('certificate_file'), ...$employee->documents()->pluck('file_name')] as $path) {
+        Storage::disk('local')->assertExists($path);
+    }
+    Http::assertSent(fn (Request $request): bool => $request->url() === GUICHET_URI.'/candidature-spontanee/755/download?f=259$0$graduat');
+});
+
+it('keeps no file nor candidate when an attachment cannot be downloaded', function (): void {
+    Storage::fake('local');
+    Http::fake(fn (Request $request) => match (true) {
+        str_contains($request->url(), 'hash=cv') => Http::response('', 404),
+        str_contains($request->url(), '/download') => Http::response('%PDF', 200),
+        default => Http::response(['err' => 0, 'data' => [spontaneousApplication(755, completeApplicationFields(), isClosed: true)]]),
+    });
+
+    livewire(SpontaneousApplications::class)
+        ->loadTable()
+        ->callAction(TestAction::make('import')->table('755'))
+        ->assertNotified('0 candidature(s) importée(s)');
+
+    expect(Employee::query()->count())->toBe(0)
+        ->and(Storage::disk('local')->allFiles())->toBe([]);
+});
+
 it('imports the selected applications in bulk', function (): void {
     Storage::fake('local');
     fakeGuichet([

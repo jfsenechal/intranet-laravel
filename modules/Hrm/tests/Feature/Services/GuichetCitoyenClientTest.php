@@ -84,3 +84,28 @@ it('keeps the hash of a file download URL', function (): void {
 
     expect($content)->toBe('%PDF-1.4');
 });
+
+it('follows the redirect of a file of a block of fields on the platform', function (): void {
+    Http::fake([
+        'guichet.test/candidature-spontanee/755/download*' => Http::response('Your browser should have redirected you', 302, [
+            'Location' => 'https://guichet.test/candidature-spontanee/755/files/259$0$abc/Diplome.pdf',
+        ]),
+        'guichet.test/candidature-spontanee/755/files/*' => Http::response('%PDF-1.7', 200, ['Content-Type' => 'application/pdf']),
+    ]);
+
+    $content = GuichetCitoyenClient::fromConfig()->downloadFile('https://guichet.test/candidature-spontanee/755/download?f=259$0$abc');
+
+    expect($content)->toBe('%PDF-1.7');
+});
+
+it('refuses a file redirect leaving the platform or reaching the login page', function (string $location): void {
+    Http::fake(['guichet.test/*' => Http::response('', 302, ['Location' => $location])]);
+
+    expect(fn (): string => GuichetCitoyenClient::fromConfig()->downloadFile('https://guichet.test/candidature-spontanee/755/download?f=1'))
+        ->toThrow(GuichetCitoyenException::class);
+
+    Http::assertSentCount(1);
+})->with([
+    'another host' => 'https://elsewhere.test/file.pdf',
+    'the login page' => 'https://guichet.test/login/?next=/candidature-spontanee/755/',
+]);
