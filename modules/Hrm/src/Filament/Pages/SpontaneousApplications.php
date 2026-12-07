@@ -311,7 +311,7 @@ final class SpontaneousApplications extends Page implements HasTable
 
     /**
      * Import the given rows, then tell how many were imported, skipped or failed. A single
-     * import links to the candidate's record.
+     * import opens the candidate's record.
      *
      * @param  Collection<int|string, array<string, mixed>>  $records
      */
@@ -359,15 +359,11 @@ final class SpontaneousApplications extends Page implements HasTable
             ->title(count($imported).' candidature(s) importée(s)')
             ->body($body !== '' ? $body : null);
 
-        if (count($imported) === 1) {
-            $notification->actions([
-                Action::make('open_employee')
-                    ->label('Voir la fiche')
-                    ->url(EmployeeResource::getUrl('view', ['record' => $imported[0]])),
-            ]);
-        }
-
         ($errors === [] ? $notification->success() : $notification->warning())->send();
+
+        if (count($imported) === 1) {
+            $this->redirect(EmployeeResource::getUrl('view', ['record' => $imported[0]]));
+        }
     }
 
     /**

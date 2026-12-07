@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use AcMarche\Hrm\Enums\StatusEnum;
 use AcMarche\Hrm\Filament\Pages\SpontaneousApplications;
+use AcMarche\Hrm\Filament\Resources\Employees\EmployeeResource;
 use AcMarche\Hrm\Models\Application;
 use AcMarche\Hrm\Models\Employee;
 use Filament\Actions\Testing\TestAction;
@@ -161,19 +162,26 @@ it('is reserved to the HR administrators', function (): void {
     Http::assertNothingSent();
 });
 
-it('imports an application and then marks it as imported', function (): void {
+it('imports an application and then opens the candidate record', function (): void {
     Storage::fake('local');
     fakeGuichet([spontaneousApplication(749, isClosed: true)]);
 
-    livewire(SpontaneousApplications::class)
+    $component = livewire(SpontaneousApplications::class)
         ->loadTable()
         ->callAction(TestAction::make('import')->table('749'))
-        ->assertNotified('1 candidature(s) importée(s)')
-        ->assertActionHidden(TestAction::make('import')->table('749'));
+        ->assertNotified('1 candidature(s) importée(s)');
 
-    expect(Employee::query()->where('private_email', 'marie.dupont@example.com')->first())
+    $employee = Employee::query()->where('private_email', 'marie.dupont@example.com')->first();
+
+    $component->assertRedirect(EmployeeResource::getUrl('view', ['record' => $employee]));
+
+    expect($employee)
         ->status->toBe(StatusEnum::APPLICATION)
         ->applications->first()->mail_reference->toBe('Guichet citoyen 193-749');
+
+    livewire(SpontaneousApplications::class)
+        ->loadTable()
+        ->assertActionHidden(TestAction::make('import')->table('749'));
 });
 
 it('imports the selected applications in bulk', function (): void {
@@ -188,7 +196,8 @@ it('imports the selected applications in bulk', function (): void {
         ->loadTable()
         ->selectTableRecords(['749', '754', '760'])
         ->callAction(TestAction::make('import_selected')->table()->bulk())
-        ->assertNotified('2 candidature(s) importée(s)');
+        ->assertNotified('2 candidature(s) importée(s)')
+        ->assertNoRedirect();
 
     expect(Application::query()->pluck('mail_reference')->sort()->values()->all())
         ->toBe(['Guichet citoyen 193-749', 'Guichet citoyen 193-754']);

@@ -74,3 +74,13 @@ it('refuses to call the platform without credentials', function (): void {
         ->toThrow(GuichetCitoyenException::class, "n'est pas configuré");
     Http::assertNothingSent();
 });
+
+it('keeps the hash of a file download URL', function (): void {
+    Http::fake(fn (Request $request) => str_contains($request->url(), 'hash=abc')
+        ? Http::response('%PDF-1.4', 200, ['Content-Type' => 'application/pdf'])
+        : Http::response('Not found', 404));
+
+    $content = GuichetCitoyenClient::fromConfig()->downloadFile('https://guichet.test/candidature-spontanee/758/download?hash=abc');
+
+    expect($content)->toBe('%PDF-1.4');
+});

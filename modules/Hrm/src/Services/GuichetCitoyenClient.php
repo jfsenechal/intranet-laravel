@@ -133,6 +133,8 @@ final readonly class GuichetCitoyenClient
      * the API credentials, so files cannot be linked to directly. Only URLs on the platform
      * itself are fetched, so the credentials are never sent anywhere else.
      *
+     * The URL is sent as is: its query string carries the hash that identifies the file.
+     *
      * @throws GuichetCitoyenException
      */
     public function downloadFile(string $url): string
@@ -206,7 +208,11 @@ final readonly class GuichetCitoyenClient
                 ->acceptJson()
                 ->timeout($this->timeout)
                 ->withoutRedirecting()
-                ->get($url, $query);
+                /*
+                 * An empty query array would replace the query string of the URL, dropping
+                 * the hash of a file download URL, so it is only passed when there is one.
+                 */
+                ->get($url, $query === [] ? null : $query);
         } catch (ConnectionException $connectionException) {
             throw new GuichetCitoyenException(
                 "Impossible de joindre le Guichet citoyen: {$connectionException->getMessage()}",
