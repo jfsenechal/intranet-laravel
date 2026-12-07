@@ -101,7 +101,7 @@ final class SyncUserCommand extends Command
                             ->delete();
                     }
                     $user->delete();
-                    $this->info('Removed from pst'.$user->first_name.' '.$user->last_name);
+                    $this->info('Removed '.$user->first_name.' '.$user->last_name);
                 }
             }
         }
