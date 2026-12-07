@@ -6,6 +6,7 @@ namespace AcMarche\Courrier\Console\Commands;
 
 use AcMarche\Courrier\Models\Recipient;
 use AcMarche\Courrier\Models\Service;
+use AcMarche\Security\Ldap\UserLdap;
 use AcMarche\Security\Repository\LdapRepository;
 use Illuminate\Console\Command;
 use LdapRecord\Models\Model;
@@ -48,7 +49,7 @@ final class SyncCommand extends Command
         return self::SUCCESS;
     }
 
-    private function syncRecipient(Model $model, bool $dryRun): void
+    private function syncRecipient(UserLdap $model, bool $dryRun): void
     {
         $email = $model->getFirstAttribute('mail');
         $lastName = $model->getFirstAttribute('sn');
@@ -86,7 +87,7 @@ final class SyncCommand extends Command
             $this->line("Created recipient: {$firstName} {$lastName}");
         }
 
-        if ($recipient instanceof Recipient && ! $this->isActive($model)) {
+        if ($recipient instanceof Recipient && $model->isDisabled()) {
             if (! $dryRun) {
                 $recipient->update([
                     'email' => 'noemail@marche.be',
@@ -94,11 +95,6 @@ final class SyncCommand extends Command
             }
             $this->line("Deactivated recipient: {$firstName} {$lastName}");
         }
-    }
-
-    private function isActive(Model $model): bool
-    {
-        return $model->getFirstAttribute('userAccountControl') !== 66050;
     }
 
     private function syncServiceMembers(bool $dryRun): void
@@ -111,7 +107,7 @@ final class SyncCommand extends Command
             foreach ($service->recipients as $recipient) {
                 $entry = LdapRepository::findByUsername((string) $recipient->username);
 
-                if (! $entry instanceof Model || ! $this->isActive($entry)) {
+                if (! $entry instanceof UserLdap || $entry->isDisabled()) {
                     if (! $dryRun) {
                         $service->recipients()->detach($recipient->id);
                     }

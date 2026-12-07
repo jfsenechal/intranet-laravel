@@ -43,7 +43,7 @@ final class SyncUserCommand extends Command
             if (! $userLdap->getFirstAttribute('mail')) {
                 continue;
             }
-            if (! $this->isActive($userLdap)) {
+            if ($userLdap->isDisabled()) {
                 continue;
             }
             $username = $userLdap->getFirstAttribute('samaccountname');
@@ -54,7 +54,7 @@ final class SyncUserCommand extends Command
             }
         }
 
-        //  $this->removeOldUsers();
+        $this->removeOldUsers();
 
         return SfCommand::SUCCESS;
     }
@@ -80,6 +80,9 @@ final class SyncUserCommand extends Command
         $ldapUsernames = [];
 
         foreach (LdapRepository::allUsers() as $userLdap) {
+            if ($userLdap->isDisabled()) {
+                continue;
+            }
             $ldapUsernames[] = $userLdap->getFirstAttribute('samaccountname');
         }
 
@@ -102,10 +105,5 @@ final class SyncUserCommand extends Command
                 }
             }
         }
-    }
-
-    private function isActive(UserLdap $userLdap): bool
-    {
-        return $userLdap->getFirstAttribute('userAccountControl') !== 66050;
     }
 }

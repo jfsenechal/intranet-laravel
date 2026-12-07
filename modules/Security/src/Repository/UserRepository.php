@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace AcMarche\Security\Repository;
 
 use AcMarche\App\Enums\DepartmentEnum;
-use AcMarche\Security\Ldap\UserLdap;
 use App\Models\User;
 
 final class UserRepository
@@ -17,7 +16,7 @@ final class UserRepository
         return User::query()
             ->orderBy('last_name')
             ->get()
-            ->mapWithKeys(fn(User $user): array => [
+            ->mapWithKeys(fn (User $user): array => [
                 $user->id => "{$user->last_name} $user->first_name",
             ])
             ->all();
@@ -36,7 +35,7 @@ final class UserRepository
         return User::query()
             ->orderBy('last_name')
             ->get()
-            ->mapWithKeys(fn(User $user): array => [
+            ->mapWithKeys(fn (User $user): array => [
                 $user->username => "{$user->last_name} $user->first_name",
             ])
             ->all();
@@ -59,12 +58,12 @@ final class UserRepository
     {
         $users = [];
         foreach (LdapRepository::allUsers() as $userLdap) {
-            if (!$withoutMail) {
-                if (!$userLdap->getFirstAttribute('mail')) {
+            if (! $withoutMail) {
+                if (! $userLdap->getFirstAttribute('mail')) {
                     continue;
                 }
             }
-            if (!self::isActif($userLdap)) {
+            if ($userLdap->isDisabled()) {
                 continue;
             }
             $username = $userLdap->getFirstAttribute('samaccountname');
@@ -88,10 +87,5 @@ final class UserRepository
         }
 
         return DepartmentEnum::VILLE->value;
-    }
-
-    private static function isActif(UserLdap $userLdap): bool
-    {
-        return $userLdap->getFirstAttribute('userAccountControl') !== 66050;
     }
 }
