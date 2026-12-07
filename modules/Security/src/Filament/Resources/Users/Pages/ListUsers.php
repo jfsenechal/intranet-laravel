@@ -62,10 +62,11 @@ final class ListUsers extends ListRecords
                 ->modalDescription('Les agents actifs absents seront ajoutés et les existants mis à jour.')
                 ->action(function (): void {
                     try {
-                        Artisan::call('intranet:sync-users');
+                        Artisan::queue('intranet:sync-users');
                         Notification::make()
                             ->success()
-                            ->title('Agents synchronisés')
+                            ->title('Synchronisation lancée')
+                            ->body('Les agents seront mis à jour en arrière-plan.')
                             ->send();
                     } catch (Exception $exception) {
                         Notification::make()
