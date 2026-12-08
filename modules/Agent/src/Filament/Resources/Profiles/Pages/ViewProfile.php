@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace AcMarche\Agent\Filament\Resources\Profiles\Pages;
 
-use AcMarche\Agent\Filament\Actions\CopyProfileAction;
 use AcMarche\Agent\Filament\Actions\ExportResumeAction;
 use AcMarche\Agent\Filament\Actions\SendProfileChangesAction;
 use AcMarche\Agent\Filament\Actions\SendWelcomeMailAction;
@@ -46,7 +45,6 @@ final class ViewProfile extends ViewRecord
             SendWelcomeMailAction::make(),
             ShareProfileAction::make(),
             SendProfileChangesAction::make(),
-            CopyProfileAction::make(),
             DeleteAction::make()
                 ->icon(Heroicon::Trash),
         ];
