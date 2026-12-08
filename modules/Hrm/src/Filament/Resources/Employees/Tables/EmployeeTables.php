@@ -14,8 +14,10 @@ use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
+use Filament\Forms\Components\TextInput;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
@@ -67,6 +69,14 @@ final class EmployeeTables
                         ->implode(', '))
                     ->wrap()
                     ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('postal_code')
+                    ->label('Code postal')
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('city')
+                    ->label('Ville')
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('status')
                     ->label('Statut')
                     ->badge()
@@ -110,6 +120,20 @@ final class EmployeeTables
                             fn (Builder $query) => $query->where('direction_id', $directionId)->active(),
                         ),
                     )),
+                Filter::make('city')
+                    ->schema([
+                        TextInput::make('city')
+                            ->label('Ville ou code postal'),
+                    ])
+                    ->query(fn (Builder $query, array $data): Builder => $query->when(
+                        filled($data['city'] ?? null) ? mb_trim($data['city']) : null,
+                        fn (Builder $query, string $search): Builder => $query->where(fn (Builder $query): Builder => $query
+                            ->where('city', 'like', '%'.$search.'%')
+                            ->orWhere('postal_code', 'like', $search.'%')),
+                    ))
+                    ->indicateUsing(fn (array $data): ?string => filled($data['city'] ?? null)
+                        ? 'Ville ou code postal : '.mb_trim($data['city'])
+                        : null),
                 TernaryFilter::make('is_archived')
                     ->label('Archive')
                     ->placeholder('Tous')

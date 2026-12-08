@@ -280,6 +280,41 @@ describe('table', function (): void {
             ->assertCanSeeTableRecords($records);
     });
 
+    it('filters employees by a part of their city', function (): void {
+        $inMarche = Employee::factory()->create(['city' => 'Marche-en-Famenne']);
+        $inHotton = Employee::factory()->create(['city' => 'Hotton']);
+        $withoutCity = Employee::factory()->create(['city' => null]);
+
+        Livewire::test(ListEmployees::class)
+            ->loadTable()
+            ->filterTable('city', ['city' => ' marche '])
+            ->assertCanSeeTableRecords([$inMarche])
+            ->assertCanNotSeeTableRecords([$inHotton, $withoutCity]);
+    });
+
+    it('filters employees by the start of their postal code', function (): void {
+        $inMarche = Employee::factory()->create(['postal_code' => 6900, 'city' => 'Marche-en-Famenne']);
+        $inHotton = Employee::factory()->create(['postal_code' => 6990, 'city' => 'Hotton']);
+        $inNamur = Employee::factory()->create(['postal_code' => 5000, 'city' => 'Namur']);
+
+        Livewire::test(ListEmployees::class)
+            ->loadTable()
+            ->filterTable('city', ['city' => '69'])
+            ->assertCanSeeTableRecords([$inMarche, $inHotton])
+            ->assertCanNotSeeTableRecords([$inNamur]);
+    });
+
+    it('shows the postal code and the city in the listing', function (): void {
+        Employee::factory()->create(['postal_code' => 6900, 'city' => 'Marche-en-Famenne']);
+
+        Livewire::test(ListEmployees::class)
+            ->loadTable()
+            ->assertTableColumnExists('postal_code')
+            ->assertTableColumnExists('city')
+            ->assertSee('6900')
+            ->assertSee('Marche-en-Famenne');
+    });
+
     it('filters employees by employer through their contracts', function (): void {
         $employer = AcMarche\Hrm\Models\Employer::factory()->create(['parent_id' => null]);
         $otherEmployer = AcMarche\Hrm\Models\Employer::factory()->create(['parent_id' => null]);
