@@ -7,7 +7,11 @@ use AcMarche\Agent\Filament\Resources\Profiles\Pages\ViewProfile;
 use AcMarche\Agent\Mail\ProfileChangesMail;
 use AcMarche\Agent\Mail\ShareProfileMail;
 use AcMarche\Agent\Mail\WelcomeMail;
+use AcMarche\Agent\Models\ExternalApplication;
+use AcMarche\Agent\Models\Folder;
 use AcMarche\Agent\Models\Profile;
+use AcMarche\Agent\Models\ProfileHardware;
+use AcMarche\Agent\Models\ProfilePhone;
 use AcMarche\Agent\Models\Share;
 use AcMarche\Hrm\Filament\Resources\Contracts\Pages\ViewContract;
 use AcMarche\Hrm\Filament\Resources\Employees\Pages\ViewEmployee;
@@ -462,5 +466,66 @@ describe('send profile changes action', function (): void {
             ->assertHasNoActionErrors();
 
         Mail::assertNothingQueued();
+    });
+});
+
+describe('copy profile action', function (): void {
+    it('copies the profile and its relations without the username nor the phone numbers', function (): void {
+        $employee = Employee::factory()->create();
+        $profile = Profile::factory()->create([
+            'username' => 'amartin',
+            'employee_id' => $employee->getKey(),
+            'location' => 'Bureau 12',
+            'emails' => ['urbanisme@marche.be'],
+            'modules' => [3, 7],
+        ]);
+        $profile->phone()->save(new ProfilePhone([
+            'existing_number' => '084/32.69.99',
+            'mobile_number' => '+32475886322',
+            'new_number' => true,
+        ]));
+        $profile->hardware()->save(new ProfileHardware(['new_pc' => 'Oui', 'vpn' => true]));
+        $application = ExternalApplication::query()->create(['name' => 'Onyx']);
+        $profile->externalApplications()->attach($application);
+        $folder = Folder::query()->create(['name' => 'Urbanisme']);
+        $profile->folders()->attach($folder);
+
+        Livewire::test(ViewProfile::class, ['record' => $profile->getKey()])
+            ->callAction('copyProfile', data: [
+                'last_name' => 'Dupont',
+                'first_name' => 'Marie',
+            ])
+            ->assertHasNoActionErrors();
+
+        $copy = Profile::query()->whereKeyNot($profile->getKey())->sole();
+
+        expect($copy)
+            ->username->toBeNull()
+            ->employee_id->toBeNull()
+            ->uuid->not->toBe($profile->uuid)
+            ->last_name->toBe('Dupont')
+            ->first_name->toBe('Marie')
+            ->location->toBe('Bureau 12')
+            ->emails->toBe(['urbanisme@marche.be'])
+            ->modules->toBe([3, 7])
+            ->and($copy->phone->existing_number)->toBeNull()
+            ->and($copy->phone->mobile_number)->toBeNull()
+            ->and($copy->phone->new_number)->toBeTruthy()
+            ->and($copy->hardware->new_pc)->toBe('Oui')
+            ->and($copy->externalApplications->modelKeys())->toBe([$application->getKey()])
+            ->and($copy->folders->modelKeys())->toBe([$folder->getKey()])
+            ->and($profile->refresh()->username)->toBe('amartin');
+    });
+
+    it('hides the copy action from a non administrator', function (): void {
+        $agentRole = Role::factory()->create(['name' => RolesEnum::ROLE_AGENT->value]);
+        $user = User::factory()->create(['is_administrator' => false]);
+        $user->roles()->attach($agentRole);
+        $this->actingAs($user);
+
+        $profile = Profile::factory()->create();
+
+        Livewire::test(ViewProfile::class, ['record' => $profile->getKey()])
+            ->assertActionHidden('copyProfile');
     });
 });
