@@ -113,6 +113,34 @@ it('filters the applications by field of work', function (): void {
         ->assertCanNotSeeTableRecords(['749']);
 });
 
+it('filters the applications by a part of the city', function (): void {
+    fakeGuichet([
+        spontaneousApplication(749, ['cp' => '6900', 'ville' => 'Marche-en-Famenne']),
+        spontaneousApplication(754, ['cp' => '6990', 'ville' => 'Hotton']),
+        spontaneousApplication(760),
+    ]);
+
+    livewire(SpontaneousApplications::class)
+        ->loadTable()
+        ->filterTable('city', ['city' => ' marche '])
+        ->assertCanSeeTableRecords(['749'])
+        ->assertCanNotSeeTableRecords(['754', '760']);
+});
+
+it('filters the applications by the start of the postal code', function (): void {
+    fakeGuichet([
+        spontaneousApplication(749, ['cp' => '6900', 'ville' => 'Marche-en-Famenne']),
+        spontaneousApplication(754, ['cp' => '6990', 'ville' => 'Hotton']),
+        spontaneousApplication(760, ['cp' => '5000', 'ville' => 'Namur']),
+    ]);
+
+    livewire(SpontaneousApplications::class)
+        ->loadTable()
+        ->filterTable('city', ['city' => '69'])
+        ->assertCanSeeTableRecords(['749', '754'])
+        ->assertCanNotSeeTableRecords(['760']);
+});
+
 it('keeps only the applications still being processed', function (): void {
     fakeGuichet([spontaneousApplication(749), spontaneousApplication(754, isClosed: true)]);
 

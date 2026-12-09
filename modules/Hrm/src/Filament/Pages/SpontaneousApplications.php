@@ -13,6 +13,7 @@ use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkAction;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Support\Enums\FontWeight;
@@ -22,6 +23,7 @@ use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
@@ -108,6 +110,14 @@ final class SpontaneousApplications extends Page implements HasTable
                     ->label('Téléphone')
                     ->placeholder('—')
                     ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('postal_code')
+                    ->label('Code postal')
+                    ->placeholder('—')
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('city')
+                    ->label('Ville')
+                    ->placeholder('—')
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('institution')
                     ->label('Institution')
                     ->placeholder('—')
@@ -138,6 +148,8 @@ final class SpontaneousApplications extends Page implements HasTable
                     ->falseIcon(Heroicon::OutlinedMinus)
                     ->falseColor('gray'),
             ])
+            ->filtersFormColumns(2)
+            ->persistFiltersInSession()
             ->filters([
                 SelectFilter::make('institution')
                     ->label('Institution')
@@ -151,6 +163,14 @@ final class SpontaneousApplications extends Page implements HasTable
                 SelectFilter::make('status')
                     ->label('Statut')
                     ->options(fn (): array => $this->distinctOptions('status')),
+                Filter::make('city')
+                    ->schema([
+                        TextInput::make('city')
+                            ->label('Ville ou code postal'),
+                    ])
+                    ->indicateUsing(fn (array $data): ?string => filled($data['city'] ?? null)
+                        ? 'Ville ou code postal : '.mb_trim($data['city'])
+                        : null),
                 TernaryFilter::make('is_closed')
                     ->label('Traitement')
                     ->trueLabel('Terminées')
@@ -253,11 +273,16 @@ final class SpontaneousApplications extends Page implements HasTable
         $status = $filters['status']['value'] ?? null;
         $isClosed = $filters['is_closed']['value'] ?? null;
         $isImported = $filters['is_imported']['value'] ?? null;
+        $city = filled($filters['city']['city'] ?? null) ? Str::lower(Str::ascii(mb_trim($filters['city']['city']))) : null;
 
         return $records
             ->when(filled($institution), fn (Collection $rows): Collection => $rows->where('institution', $institution))
             ->when(filled($fieldOfWork), fn (Collection $rows): Collection => $rows->filter(
                 fn (array $row): bool => in_array($fieldOfWork, $row['fields_of_work'], true),
+            ))
+            ->when(filled($city), fn (Collection $rows): Collection => $rows->filter(
+                fn (array $row): bool => str_contains(Str::lower(Str::ascii($row['city'])), $city)
+                    || str_starts_with($row['postal_code'], $city),
             ))
             ->when(filled($status), fn (Collection $rows): Collection => $rows->where('status', $status))
             ->when(filled($isClosed), fn (Collection $rows): Collection => $rows->where('is_closed', (bool) $isClosed))
