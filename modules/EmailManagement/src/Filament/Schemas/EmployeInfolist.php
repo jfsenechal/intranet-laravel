@@ -33,8 +33,7 @@ final class EmployeInfolist
                         TextEntry::make('samaccountname')
                             ->label('Identifiant'),
                         TextEntry::make('dn')
-                            ->label('DN')
-                            ->columnSpanFull(),
+                            ->label('DN'),
                     ]),
                 Section::make('Utilisation boîte mail')
                     ->columns()
