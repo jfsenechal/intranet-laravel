@@ -31,7 +31,7 @@ final class EmployeeTables
         return $table
             ->defaultSort('last_name')
             ->defaultPaginationPageOption(50)
-            ->modifyQueryUsing(fn(Builder $query): Builder => $query->with([
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with([
                 'activeContracts.employer',
                 'activeContracts.direction',
                 'applications.jobFunction',
@@ -49,12 +49,12 @@ final class EmployeeTables
                     ->limit(70),
                 TextColumn::make('active_functions')
                     ->label('Fonctions')
-                    ->state(fn(Employee $record): string => $record->displayedFunctions())
+                    ->state(fn (Employee $record): string => $record->displayedFunctions())
                     ->wrap()
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('active_employers')
                     ->label('Employeurs')
-                    ->state(fn(Employee $record): string => $record->activeContracts
+                    ->state(fn (Employee $record): string => $record->activeContracts
                         ->pluck('employer.name')
                         ->filter()
                         ->unique()
@@ -63,7 +63,7 @@ final class EmployeeTables
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('active_directions')
                     ->label('Directions')
-                    ->state(fn(Employee $record): string => $record->activeContracts
+                    ->state(fn (Employee $record): string => $record->activeContracts
                         ->pluck('direction.name')
                         ->filter()
                         ->unique()
@@ -108,19 +108,19 @@ final class EmployeeTables
                 EmployerFilter::makeThrough('contracts', activeOnly: true),
                 PayScaleFilter::make(),
                 ServiceFilter::make()
-                    ->query(fn(Builder $query, array $data): Builder => $query->when(
+                    ->query(fn (Builder $query, array $data): Builder => $query->when(
                         $data['value'] ?? null,
-                        fn(Builder $query, $serviceId): Builder => $query->whereHas(
+                        fn (Builder $query, $serviceId): Builder => $query->whereHas(
                             'contracts',
-                            fn(Builder $query) => $query->where('service_id', $serviceId)->active(),
+                            fn (Builder $query) => $query->where('service_id', $serviceId)->active(),
                         ),
                     )),
                 DirectionFilter::make()
-                    ->query(fn(Builder $query, array $data): Builder => $query->when(
+                    ->query(fn (Builder $query, array $data): Builder => $query->when(
                         $data['value'] ?? null,
-                        fn(Builder $query, $directionId): Builder => $query->whereHas(
+                        fn (Builder $query, $directionId): Builder => $query->whereHas(
                             'contracts',
-                            fn(Builder $query) => $query->where('direction_id', $directionId)->active(),
+                            fn (Builder $query) => $query->where('direction_id', $directionId)->active(),
                         ),
                     )),
                 Filter::make('city')
@@ -128,15 +128,15 @@ final class EmployeeTables
                         TextInput::make('city')
                             ->label('Ville ou code postal'),
                     ])
-                    ->query(fn(Builder $query, array $data): Builder => $query->when(
+                    ->query(fn (Builder $query, array $data): Builder => $query->when(
                         filled($data['city'] ?? null) ? mb_trim($data['city']) : null,
-                        fn(Builder $query, string $search): Builder => $query->where(
-                            fn(Builder $query): Builder => $query
+                        fn (Builder $query, string $search): Builder => $query->where(
+                            fn (Builder $query): Builder => $query
                                 ->where('city', 'like', '%'.$search.'%')
                                 ->orWhere('postal_code', 'like', $search.'%')
                         ),
                     ))
-                    ->indicateUsing(fn(array $data): ?string => filled($data['city'] ?? null)
+                    ->indicateUsing(fn (array $data): ?string => filled($data['city'] ?? null)
                         ? 'Ville ou code postal : '.mb_trim($data['city'])
                         : null),
                 TernaryFilter::make('is_archived')
@@ -150,13 +150,13 @@ final class EmployeeTables
                     ->trueLabel('Avec contrat actif')
                     ->falseLabel('Sans contrat actif')
                     ->queries(
-                        true: fn(Builder $query): Builder => $query->whereHas(
+                        true: fn (Builder $query): Builder => $query->whereHas(
                             'contracts',
-                            fn(Builder $query) => $query->active()
+                            fn (Builder $query) => $query->active()
                         ),
-                        false: fn(Builder $query): Builder => $query->whereDoesntHave(
+                        false: fn (Builder $query): Builder => $query->whereDoesntHave(
                             'contracts',
-                            fn(Builder $query) => $query->active()
+                            fn (Builder $query) => $query->active()
                         ),
                     ),
             ])
@@ -177,7 +177,7 @@ final class EmployeeTables
         return $table
             ->defaultSort('last_name')
             ->defaultPaginationPageOption(25)
-            ->modifyQueryUsing(fn(Builder $query): Builder => $query->with([
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with([
                 'activeContracts.direction',
                 'applications.jobFunction',
             ]))
@@ -194,11 +194,11 @@ final class EmployeeTables
                     ->limit(70),
                 TextColumn::make('active_functions')
                     ->label('Fonctions')
-                    ->state(fn(Employee $record): string => $record->displayedFunctions())
+                    ->state(fn (Employee $record): string => $record->displayedFunctions())
                     ->wrap(),
                 TextColumn::make('active_directions')
                     ->label('Directions')
-                    ->state(fn(Employee $record): string => $record->activeContracts
+                    ->state(fn (Employee $record): string => $record->activeContracts
                         ->pluck('direction.name')
                         ->filter()
                         ->unique()
