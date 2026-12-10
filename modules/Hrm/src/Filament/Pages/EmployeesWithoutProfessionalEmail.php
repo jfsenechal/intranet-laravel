@@ -22,6 +22,7 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Enums\FiltersLayout;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -76,7 +77,7 @@ final class EmployeesWithoutProfessionalEmail extends Page implements HasTable
     public function table(Table $table): Table
     {
         return $table
-            ->query(fn (): Builder => Employee::query()
+            ->query(fn(): Builder => Employee::query()
                 ->where('status', StatusEnum::AGENT->value)
                 ->whereHas('activeContracts')
                 ->where(function (Builder $query): void {
@@ -104,7 +105,8 @@ final class EmployeesWithoutProfessionalEmail extends Page implements HasTable
                     ->searchable()
                     ->sortable(),
             ])
-            ->filtersFormColumns(2)
+            ->filtersLayout(FiltersLayout::Modal)
+            ->filtersFormColumns(3)
             ->persistFiltersInSession()
             ->filters([
                 SelectFilter::make('status')
@@ -114,19 +116,19 @@ final class EmployeesWithoutProfessionalEmail extends Page implements HasTable
                 EmployerFilter::makeThrough('contracts', activeOnly: true),
                 PayScaleFilter::make(),
                 ServiceFilter::make()
-                    ->query(fn (Builder $query, array $data): Builder => $query->when(
+                    ->query(fn(Builder $query, array $data): Builder => $query->when(
                         $data['value'] ?? null,
-                        fn (Builder $query, $serviceId): Builder => $query->whereHas(
+                        fn(Builder $query, $serviceId): Builder => $query->whereHas(
                             'contracts',
-                            fn (Builder $query) => $query->where('service_id', $serviceId)->active(),
+                            fn(Builder $query) => $query->where('service_id', $serviceId)->active(),
                         ),
                     )),
                 DirectionFilter::make()
-                    ->query(fn (Builder $query, array $data): Builder => $query->when(
+                    ->query(fn(Builder $query, array $data): Builder => $query->when(
                         $data['value'] ?? null,
-                        fn (Builder $query, $directionId): Builder => $query->whereHas(
+                        fn(Builder $query, $directionId): Builder => $query->whereHas(
                             'contracts',
-                            fn (Builder $query) => $query->where('direction_id', $directionId)->active(),
+                            fn(Builder $query) => $query->where('direction_id', $directionId)->active(),
                         ),
                     )),
             ]);
@@ -143,19 +145,23 @@ final class EmployeesWithoutProfessionalEmail extends Page implements HasTable
                 ->label('Envoyer un message')
                 ->icon(Heroicon::OutlinedPaperAirplane)
                 ->modalHeading('Envoyer un message aux agents listés')
-                ->modalDescription('Chaque agent de la liste filtrée reçoit le message sur son adresse privée, '
-                    .'envoyé depuis votre adresse email.')
+                ->modalDescription(
+                    'Chaque agent de la liste filtrée reçoit le message sur son adresse privée, '
+                    .'envoyé depuis votre adresse email.'
+                )
                 ->modalSubmitActionLabel('Envoyer')
-                ->schema(fn (Schema $schema): Schema => EmployeeMessageForm::configure($schema))
+                ->schema(fn(Schema $schema): Schema => EmployeeMessageForm::configure($schema))
                 ->action(function (array $data): void {
                     $recipients = $this->recipientEmails();
 
                     foreach ($recipients as $email) {
-                        Mail::to($email)->send(new EmployeeMessageMail(
-                            messageSubject: $data['subject'],
-                            content: $data['content'],
-                            attachmentPaths: array_values($data['attachments'] ?? []),
-                        ));
+                        Mail::to($email)->send(
+                            new EmployeeMessageMail(
+                                messageSubject: $data['subject'],
+                                content: $data['content'],
+                                attachmentPaths: array_values($data['attachments'] ?? []),
+                            )
+                        );
                     }
 
                     Notification::make()
