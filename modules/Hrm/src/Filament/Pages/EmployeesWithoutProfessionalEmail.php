@@ -9,9 +9,14 @@ use AcMarche\Hrm\Filament\Filters\DirectionFilter;
 use AcMarche\Hrm\Filament\Filters\EmployerFilter;
 use AcMarche\Hrm\Filament\Filters\PayScaleFilter;
 use AcMarche\Hrm\Filament\Filters\ServiceFilter;
+use AcMarche\Hrm\Filament\Pages\Schemas\EmployeeMessageForm;
+use AcMarche\Hrm\Mail\EmployeeMessageMail;
 use AcMarche\Hrm\Models\Employee;
 use BackedEnum;
+use Filament\Actions\Action;
+use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Filament\Schemas\Schema;
 use Filament\Support\Enums\FontWeight;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -21,6 +26,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Mail;
 use Override;
 use UnitEnum;
 
@@ -70,7 +76,7 @@ final class EmployeesWithoutProfessionalEmail extends Page implements HasTable
     public function table(Table $table): Table
     {
         return $table
-            ->query(fn(): Builder => Employee::query()
+            ->query(fn (): Builder => Employee::query()
                 ->where('status', StatusEnum::AGENT->value)
                 ->whereHas('activeContracts')
                 ->where(function (Builder $query): void {
@@ -108,21 +114,71 @@ final class EmployeesWithoutProfessionalEmail extends Page implements HasTable
                 EmployerFilter::makeThrough('contracts', activeOnly: true),
                 PayScaleFilter::make(),
                 ServiceFilter::make()
-                    ->query(fn(Builder $query, array $data): Builder => $query->when(
+                    ->query(fn (Builder $query, array $data): Builder => $query->when(
                         $data['value'] ?? null,
-                        fn(Builder $query, $serviceId): Builder => $query->whereHas(
+                        fn (Builder $query, $serviceId): Builder => $query->whereHas(
                             'contracts',
-                            fn(Builder $query) => $query->where('service_id', $serviceId)->active(),
+                            fn (Builder $query) => $query->where('service_id', $serviceId)->active(),
                         ),
                     )),
                 DirectionFilter::make()
-                    ->query(fn(Builder $query, array $data): Builder => $query->when(
+                    ->query(fn (Builder $query, array $data): Builder => $query->when(
                         $data['value'] ?? null,
-                        fn(Builder $query, $directionId): Builder => $query->whereHas(
+                        fn (Builder $query, $directionId): Builder => $query->whereHas(
                             'contracts',
-                            fn(Builder $query) => $query->where('direction_id', $directionId)->active(),
+                            fn (Builder $query) => $query->where('direction_id', $directionId)->active(),
                         ),
                     )),
             ]);
+    }
+
+    /**
+     * @return array<int, Action>
+     */
+    #[Override]
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('sendMessage')
+                ->label('Envoyer un message')
+                ->icon(Heroicon::OutlinedPaperAirplane)
+                ->modalHeading('Envoyer un message aux agents listés')
+                ->modalDescription('Chaque agent de la liste filtrée reçoit le message sur son adresse privée, '
+                    .'envoyé depuis votre adresse email.')
+                ->modalSubmitActionLabel('Envoyer')
+                ->schema(fn (Schema $schema): Schema => EmployeeMessageForm::configure($schema))
+                ->action(function (array $data): void {
+                    $recipients = $this->recipientEmails();
+
+                    foreach ($recipients as $email) {
+                        Mail::to($email)->send(new EmployeeMessageMail(
+                            messageSubject: $data['subject'],
+                            content: $data['content'],
+                            attachmentPaths: array_values($data['attachments'] ?? []),
+                        ));
+                    }
+
+                    Notification::make()
+                        ->title(count($recipients).' message(s) envoyé(s)')
+                        ->success()
+                        ->send();
+                }),
+        ];
+    }
+
+    /**
+     * The private addresses of the agents the table currently shows, filters and search included.
+     * One mail per agent, so no one sees the others' private address.
+     *
+     * @return array<int, string>
+     */
+    private function recipientEmails(): array
+    {
+        return $this->getFilteredTableQuery()
+            ->pluck('private_email')
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
     }
 }

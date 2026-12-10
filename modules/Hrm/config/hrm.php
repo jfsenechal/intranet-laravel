@@ -29,6 +29,7 @@ return [
         'candidates' => 'hrm/candidates',
         'students' => 'hrm/students',
         'processes' => 'hrm/processes',
+        'messages' => 'hrm/messages',
     ],
     /*
     |--------------------------------------------------------------------------
