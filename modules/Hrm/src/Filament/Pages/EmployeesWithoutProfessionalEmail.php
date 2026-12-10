@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace AcMarche\Hrm\Filament\Pages;
 
 use AcMarche\Hrm\Enums\StatusEnum;
+use AcMarche\Hrm\Filament\Filters\DirectionFilter;
+use AcMarche\Hrm\Filament\Filters\EmployerFilter;
+use AcMarche\Hrm\Filament\Filters\PayScaleFilter;
+use AcMarche\Hrm\Filament\Filters\ServiceFilter;
 use AcMarche\Hrm\Models\Employee;
 use BackedEnum;
 use Filament\Pages\Page;
@@ -13,6 +17,7 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Gate;
@@ -59,13 +64,13 @@ final class EmployeesWithoutProfessionalEmail extends Page implements HasTable
     {
         return 'Agents sous contrat actif dont aucun email professionnel n\'est encodé, '
             .'mais qui disposent d\'une adresse privée.'.
-        "Cette liste servira à l'envoi des actualités";
+            "Cette liste servira à l'envoi des actualités";
     }
 
     public function table(Table $table): Table
     {
         return $table
-            ->query(fn (): Builder => Employee::query()
+            ->query(fn(): Builder => Employee::query()
                 ->where('status', StatusEnum::AGENT->value)
                 ->whereHas('activeContracts')
                 ->where(function (Builder $query): void {
@@ -92,6 +97,32 @@ final class EmployeesWithoutProfessionalEmail extends Page implements HasTable
                     ->copyable()
                     ->searchable()
                     ->sortable(),
+            ])
+            ->filtersFormColumns(2)
+            ->persistFiltersInSession()
+            ->filters([
+                SelectFilter::make('status')
+                    ->label('Statut')
+                    ->options(StatusEnum::class)
+                    ->default(StatusEnum::AGENT->value),
+                EmployerFilter::makeThrough('contracts', activeOnly: true),
+                PayScaleFilter::make(),
+                ServiceFilter::make()
+                    ->query(fn(Builder $query, array $data): Builder => $query->when(
+                        $data['value'] ?? null,
+                        fn(Builder $query, $serviceId): Builder => $query->whereHas(
+                            'contracts',
+                            fn(Builder $query) => $query->where('service_id', $serviceId)->active(),
+                        ),
+                    )),
+                DirectionFilter::make()
+                    ->query(fn(Builder $query, array $data): Builder => $query->when(
+                        $data['value'] ?? null,
+                        fn(Builder $query, $directionId): Builder => $query->whereHas(
+                            'contracts',
+                            fn(Builder $query) => $query->where('direction_id', $directionId)->active(),
+                        ),
+                    )),
             ]);
     }
 }
