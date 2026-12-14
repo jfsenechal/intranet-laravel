@@ -69,6 +69,14 @@ final class MembersRelationManager extends RelationManager
                     ->label('Email')
                     ->copyable()
                     ->toggleable(),
+                TextColumn::make('mobile')
+                    ->label('GSM')
+                    ->toggleable()
+                    ->copyable(),
+                TextColumn::make('city')
+                    ->label('Localité')
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->headerActions([
                 AttachAction::make()
