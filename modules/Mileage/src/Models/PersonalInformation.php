@@ -32,8 +32,36 @@ final class PersonalInformation extends Model
 {
     use HasFactory;
 
+    /**
+     * Fields a declaration copies and cannot be created without.
+     *
+     * @var list<string>
+     */
+    public const array REQUIRED_FOR_DECLARATION = [
+        'car_license_plate1',
+        'street',
+        'postal_code',
+        'city',
+        'iban',
+    ];
+
     #[Override]
     public $timestamps = false;
+
+    /**
+     * An administrator creating a user stores a row with only omnium and college date,
+     * so the row existing does not mean the beneficiary filled in their details.
+     */
+    public function isComplete(): bool
+    {
+        foreach (self::REQUIRED_FOR_DECLARATION as $attribute) {
+            if (blank($this->{$attribute})) {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     protected function casts(): array
     {
@@ -41,5 +69,4 @@ final class PersonalInformation extends Model
             'omnium' => 'boolean',
         ];
     }
-    //
 }

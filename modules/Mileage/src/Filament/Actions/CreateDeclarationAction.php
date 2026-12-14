@@ -6,9 +6,11 @@ namespace AcMarche\Mileage\Filament\Actions;
 
 use AcMarche\Mileage\Factory\DeclarationFactory;
 use AcMarche\Mileage\Filament\Resources\Declarations\DeclarationResource;
+use AcMarche\Mileage\Filament\Resources\PersonalInformation\PersonalInformationResource;
 use AcMarche\Mileage\Models\BudgetArticle;
 use AcMarche\Mileage\Repository\PersonalInformationRepository;
 use Exception;
+use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
 use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
@@ -33,8 +35,20 @@ final class CreateDeclarationAction
                     $budgetArticle = BudgetArticle::find($data['budget_article_id']);
 
                     $personalInformation = PersonalInformationRepository::getByCurrentUser()->first();
-                    if (! $personalInformation) {
-                        throw new Exception('Remplissez vos données personnelles');
+                    if (! $personalInformation?->isComplete()) {
+                        Notification::make()
+                            ->title('Données personnelles incomplètes')
+                            ->body('Complétez votre adresse, votre compte IBAN et votre plaque d\'immatriculation avant de déclarer vos déplacements.')
+                            ->danger()
+                            ->actions([
+                                Action::make('complete-personal-information')
+                                    ->label('Compléter mes données')
+                                    ->url(PersonalInformationResource::getUrl('index')),
+                            ])
+                            ->persistent()
+                            ->send();
+
+                        return;
                     }
                     try {
                         $declarations = DeclarationFactory::handleTrips(

@@ -30,7 +30,7 @@ final class ListTrips extends ListRecords
 
     protected function getHeaderActions(): array
     {
-        $userHasPersonalInfo = PersonalInformationRepository::getByCurrentUser()->exists();
+        $userHasPersonalInfo = PersonalInformationRepository::getByCurrentUser()->first()?->isComplete() ?? false;
 
         return [
             CreateAction::make()

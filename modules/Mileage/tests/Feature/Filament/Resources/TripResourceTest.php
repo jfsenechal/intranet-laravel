@@ -8,6 +8,7 @@ use AcMarche\Mileage\Filament\Resources\Trips\Pages\CreateTrip;
 use AcMarche\Mileage\Filament\Resources\Trips\Pages\EditTrip;
 use AcMarche\Mileage\Filament\Resources\Trips\Pages\ListTrips;
 use AcMarche\Mileage\Filament\Resources\Trips\Pages\ViewTrip;
+use AcMarche\Mileage\Models\BudgetArticle;
 use AcMarche\Mileage\Models\Declaration;
 use AcMarche\Mileage\Models\PersonalInformation;
 use AcMarche\Mileage\Models\Trip;
@@ -288,6 +289,31 @@ it('can bulk delete trips', function (): void {
         ->assertCanNotSeeTableRecords($trips);
 
     $trips->each(fn (Trip $trip) => assertDatabaseMissing($trip));
+});
+
+it('refuses to declare trips while the personal information is incomplete', function (): void {
+    PersonalInformation::where('username', 'jdupont')->update(['postal_code' => null, 'street' => null]);
+    $trip = Trip::factory()->create(['user_add' => 'jdupont']);
+    $budgetArticle = BudgetArticle::factory()->create();
+
+    livewire(ListTrips::class)
+        ->loadTable()
+        ->selectTableRecords([$trip])
+        ->callAction(
+            TestAction::make('create-declaration')->table()->bulk(),
+            ['budget_article_id' => $budgetArticle->id],
+        )
+        ->assertNotified('Données personnelles incomplètes');
+
+    expect(Declaration::count())->toBe(0)
+        ->and($trip->fresh()->declaration_id)->toBeNull();
+});
+
+it('disables the new trip action while the personal information is incomplete', function (): void {
+    PersonalInformation::where('username', 'jdupont')->update(['iban' => null]);
+
+    livewire(ListTrips::class)
+        ->assertActionDisabled('create');
 });
 
 /**
