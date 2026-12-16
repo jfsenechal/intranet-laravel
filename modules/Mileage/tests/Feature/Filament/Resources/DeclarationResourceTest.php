@@ -252,6 +252,57 @@ it('lets an admin toggle the omnium of a declaration', function (bool $omnium): 
     'disable' => [false],
 ]);
 
+it('lets a mileage admin or a global admin change the college date', function (bool $isAdministrator): void {
+    $user = User::factory()->create(['is_administrator' => $isAdministrator]);
+    if (! $isAdministrator) {
+        $user->roles()->attach(Role::where('name', RolesEnum::ROLE_FINANCE_DEPLACEMENT_ADMIN->value)->first());
+    }
+    $declaration = Declaration::factory()->create([
+        'budget_article' => BudgetArticle::factory()->create()->name,
+        'college_date' => '2026-01-15',
+    ]);
+    $this->actingAs($user);
+
+    livewire(EditDeclaration::class, ['record' => $declaration->id])
+        ->assertFormFieldEnabled('omnium')
+        ->fillForm(['college_date' => '2026-06-20'])
+        ->call('save')
+        ->assertHasNoFormErrors()
+        ->assertNotified();
+
+    expect($declaration->refresh()->college_date->toDateString())->toBe('2026-06-20');
+})->with([
+    'global administrator' => [true],
+    'mileage administrator' => [false],
+]);
+
+it('does not let the declarant change the omnium or the college date', function (): void {
+    $agent = User::factory()->create(['username' => 'agent', 'is_administrator' => false]);
+    $agent->roles()->attach(Role::factory()->create(['name' => RolesEnum::ROLE_FINANCE_DEPLACEMENT_VILLE->value]));
+    $this->actingAs($agent);
+    $declaration = Declaration::factory()->create([
+        'user_add' => 'agent',
+        'budget_article' => BudgetArticle::factory()->create()->name,
+        'omnium' => false,
+        'college_date' => '2026-01-15',
+    ]);
+
+    livewire(EditDeclaration::class, ['record' => $declaration->id])
+        ->assertFormFieldDisabled('omnium')
+        ->assertFormFieldHidden('college_date')
+        ->set('data.omnium', true)
+        ->set('data.college_date', '2026-06-20')
+        ->set('data.car_license_plate1', '1-NEW-123')
+        ->call('save')
+        ->assertHasNoFormErrors()
+        ->assertNotified();
+
+    expect($declaration->refresh())
+        ->omnium->toBeFalse()
+        ->car_license_plate1->toBe('1-NEW-123')
+        ->and($declaration->college_date->toDateString())->toBe('2026-01-15');
+});
+
 it('can delete a declaration', function (): void {
     $declaration = Declaration::factory()->create(['user_add' => 'jdupont']);
 

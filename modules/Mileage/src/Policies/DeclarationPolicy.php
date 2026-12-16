@@ -62,6 +62,18 @@ final class DeclarationPolicy
     }
 
     /**
+     * Determine whether the user can change the omnium and the college date, which the declarant may not set.
+     */
+    public function updateCollegeDecision(User $user): bool
+    {
+        if ($user->isAdministrator()) {
+            return true;
+        }
+
+        return $user->hasRole(RolesEnum::ROLE_FINANCE_DEPLACEMENT_ADMIN->value);
+    }
+
+    /**
      * Determine whether the user can delete the model.
      */
     public function delete(User $user): bool

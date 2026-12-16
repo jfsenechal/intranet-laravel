@@ -1,0 +1,236 @@
+ ▐▛███▛█   Claude Code v2.1.348
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   /var/www/intranet-laravel
+
+
+❯ http://127.0.0.1:8000/mileage/users/589/edit data are not saved when click    
+  save                                                                          
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Root cause is clear: EditUser discards all three fields and never writes them,
+  nor loads the personal info. Checking the helpers to reuse.
+
+  Called laravel-boost, ran 5 shell commands (ctrl+o to expand)
+
+● Bash(cd /var/www/intranet-laravel; python3 - <<'E'
+      p='modules/Mileage/src/Filament/Resources/Users/Pages/EditUser.php'…)
+  ⎿  {"tool":"pint","result":"passed"}{"tool":"pest","result":"passed","tes
+     ts":18,"passed":18,"assertions":39,"duration_ms":4359}
+     diff --git a/modules/Mileage/src/Filament/Resources/Users/Pages/EditUs
+     … +64 lines (ctrl+o to expand)
+  ⎿  Updated
+     modules/Mileage/src/Filament/Resources/Users/Pages/EditUser.php +35 -2
+       5  namespace AcMarche\Mileage\Filament\Resources\Users\Pages;
+       6 
+       7  use AcMarche\Mileage\Filament\Resources\Users\UserResource;
+       8 +use AcMarche\Mileage\Models\PersonalInformation;               
+       9 +use AcMarche\Mileage\Providers\MileageServiceProvider;         
+      10 +use AcMarche\Mileage\Service\PersonalInformationService;       
+      11 +use AcMarche\Security\Handler\ModuleHandler;                   
+      12 +use AcMarche\Security\Models\Module;                           
+      13 +use AcMarche\Security\Repository\ModuleRepository;             
+      14 +use App\Models\User;                                           
+      15  use Filament\Resources\Pages\EditRecord;
+      16 +use Illuminate\Database\Eloquent\Model;                        
+      17  use Override;
+      18 
+      19  final class EditUser extends EditRecord
+     ...
+      27      }
+      28 
+      29      /**
+      30 +     * The omnium and college date live in `personal_informatio
+         +n`, not on the user.                                           
+      31 +     *                                                         
+      32       * @param  array<string, mixed>  $data
+      33       * @return array<string, mixed>
+      34       */
+      25 -    protected function mutateFormDataBeforeSave(array $data): a
+         -rray                                                           
+      35 +    protected function mutateFormDataBeforeFill(array $data): a
+         +rray                                                           
+      36      {
+      27 -        unset($data['college_trip_date'], $data['omnium'], $dat
+         -a['roles']);                                                   
+      37 +        $personalInformation = PersonalInformation::where('user
+         +name', $this->record->username)->first();                      
+      38 
+      39 +        $data['college_trip_date'] = $personalInformation?->col
+         +lege_trip_date;                                                
+      40 +        $data['omnium'] = $personalInformation->omnium ?? false
+         +;                                                              
+      41 +                                                               
+      42          return $data;
+      43      }
+      44 
+      45 +    /**                                                        
+      46 +     * None of the fields belong to the user row: they are its 
+         +module roles and                                               
+      47 +     * its personal information.                               
+      48 +     *                                                         
+      49 +     * @param  User  $record                                   
+     … +18 lines (ctrl+o to expand)
+  ⎿  Updated
+     modules/Mileage/tests/Feature/Filament/Resources/UserResourceTest.php
+     +69
+      145      expect($agent->roles()->pluck('name')->all())->toBe([$role
+           ->name])
+      146          ->and(PersonalInformation::where('username', $agent->u
+           sername)->value('omnium'))->toBeTruthy();
+      147  });
+      148 +                                                              
+      149 +describe('editing an agent', function (): void {              
+      150 +    beforeEach(function (): void {                            
+      151 +        $module = Module::factory()->create([                 
+      152 +            'id' => MileageServiceProvider::$module_id,       
+      153 +            'allow_multiple_roles' => true,                   
+      154 +        ]);                                                   
+      155 +        $this->villeRole = Role::factory()->create([          
+      156 +            'name' => RolesEnum::ROLE_FINANCE_DEPLACEMENT_VILL
+          +E->value,                                                     
+      157 +            'module_id' => $module->id,                       
+      158 +        ]);                                                   
+      159 +        $this->cpasRole = Role::factory()->create([           
+      160 +            'name' => RolesEnum::ROLE_FINANCE_DEPLACEMENT_CPAS
+          +->value,                                                      
+      161 +            'module_id' => $module->id,                       
+      162 +        ]);                                                   
+      163 +        $this->agent = User::factory()->create();             
+      164 +        $this->agent->roles()->attach($this->villeRole);      
+      165 +    });                                                       
+      166 +                                                              
+      167 +    it('fills the form with the stored personal information', 
+          +function (): void {                                           
+      168 +        PersonalInformation::factory()->create([              
+      169 +            'username' => $this->agent->username,             
+      170 +            'omnium' => true,                                 
+      171 +            'college_trip_date' => '2025-03-10',              
+      172 +        ]);                                                   
+      173 +                                                              
+      174 +        livewire(EditUser::class, ['record' => $this->agent->i
+          +d])                                                           
+      175 +            ->assertSchemaStateSet([                          
+      176 +                'omnium' => true,                             
+      177 +                'college_trip_date' => '2025-03-10',          
+      178 +            ]);                                               
+      179 +    });                                                       
+      180 +                                                              
+      181 +    it('saves the personal information and the roles', functio
+          +n (): void {                                                  
+      182 +        $personalInformation = PersonalInformation::factory()-
+          +>create([                                                     
+      183 +            'username' => $this->agent->username,             
+      184 +            'omnium' => false,                                
+     … +32 lines (ctrl+o to expand)
+
+● Saving on the mileage agent edit page now works: the college decision date,
+  the omnium checkbox and the roles are all stored. I checked this with tests
+  only, not by saving agent 589 in the browser.
+
+  Cause: EditUser threw away all three fields just before saving, because none
+  of them are columns on the user table. Nothing wrote them anywhere else, yet
+  the page still reported success. The form also never loaded the stored date
+  and omnium, so they always appeared empty.
+
+  Fix, in modules/Mileage/src/Filament/Resources/Users/Pages/EditUser.php:
+  - Opening the page: the date and omnium are now filled in from the agent's
+    personal information.
+  - Saving: the date and omnium go to the agent's personal information, which is
+    created if it doesn't exist yet. IBAN, address and number plates are left
+    alone.
+  - Roles: the agent's mileage roles are updated to match what is ticked, and
+    roles from other modules are kept.
+
+  I added three tests for loading, saving and creating the missing personal
+  information. The UserResourceTest.php file passes (18 tests); I haven't run
+  the complete suite, which you can do with php artisan test --compact.
+
+  Before you use it:
+  - Unticking every role now really removes them, so the agent disappears from
+    the "Liste des agents", which only shows people with a mileage role.
+  - The site runs on Octane, so if you still see the old behaviour, run php 
+    artisan octane:reload.
+
+  Nothing is committed yet.
+
+✻ Worked for 46s · done 11:32 AM
+
+❯ How long has this bug been present, and check which agent might have the      
+  unsaved data?                                                                 
+
+  Called laravel-boost 2 times, ran 1 shell command (ctrl+o to expand)
+
+● The code history is clear. No save was ever logged, so I'm cross-checking the
+  declarations and looking for agents whose data has suspicious gaps.
+
+  Called laravel-boost 3 times, ran 1 shell command (ctrl+o to expand)
+
+● One more check: joining roles to personal information, plus the trips and
+  declarations of the suspects.
+
+  Called laravel-boost 3 times (ctrl+o to expand)
+
+● The bug has been in this code since its first commit, on 30 April 2026, so 
+  about 7.5 months. Git can't tell me when the page went live, so real exposure
+  starts at your production launch if that was later. Adding an agent did save
+  the date and omnium, but didn't save roles until a separate fix on 30
+  September.
+
+  I can't say for certain who was affected. The lost values were never stored or
+  logged. I looked for gaps in your local database instead.
+
+  Confirmed symptoms: hlefebvre (589)
+  - Their profile now has omnium on and a college date of 16/02/2026.
+  - Declaration 3480, created this morning, still has no omnium and no college
+    date.
+  - Their four declarations from 20 October (3386–3389) have omnium on, but no
+    college date.
+  - All 28 of their 2026 trips have omnium at 0.
+
+  Ville agents with no college date
+
+  These are the ones to check, since nearly all other Ville agents have a date:
+
+  ┌───────────────────────┬─────┬─────────────────────────┬─────────────┐
+  │         Agent         │ ID  │         Omnium          │ 2026 trips  │
+  ├───────────────────────┼─────┼─────────────────────────┼─────────────┤
+  │ slouis                │ 591 │ no                      │ 161         │
+  ├───────────────────────┼─────┼─────────────────────────┼─────────────┤
+  │ psoroge               │ 590 │ no                      │ 52          │
+  ├───────────────────────┼─────┼─────────────────────────┼─────────────┤
+  │ nleruth               │ 5   │ no                      │ 19          │
+  ├───────────────────────┼─────┼─────────────────────────┼─────────────┤
+  │ nhavet                │ 573 │ no                      │ none        │
+  ├───────────────────────┼─────┼─────────────────────────┼─────────────┤
+  │ mdemoitie             │ 108 │ no                      │ none        │
+  ├───────────────────────┼─────┼─────────────────────────┼─────────────┤
+  │ llaval (also CPAS)    │ 205 │ no                      │ none        │
+  ├───────────────────────┼─────┼─────────────────────────┼─────────────┤
+  │ cliegeois (also CPAS) │ 16  │ yes                     │ none        │
+  ├───────────────────────┼─────┼─────────────────────────┼─────────────┤
+  │ sdaniel               │ 158 │ no personal information │ not checked │
+  ├───────────────────────┼─────┼─────────────────────────┼─────────────┤
+  │ clamoline             │ 420 │ no personal information │ not checked │
+  └───────────────────────┴─────┴─────────────────────────┴─────────────┘
+
+  Your own account has no date either. Start with the first three, because a
+  missing omnium means their trips were paid without the €0.0062/km deduction. A
+  gap doesn't prove a failed save: the date may never have been entered.
+
+  What this check can't show
+  - CPAS agents: they normally have no college date, so a lost omnium change
+    wouldn't stand out.
+  - Lost role changes, or edits to a date that already existed: these leave no
+    trace.
+  - Recent role changes: the local user data seems to stop around 6 November,
+    while mileage data runs to today. For example, jlequertier has a December
+    declaration but no mileage role here. Check roles in production.
+
+  Next step: ask the mileage administrators which agents they edited, and
+  compare the list with the College decisions. Correcting a profile won't fix
+  existing declarations, so 3480 needs reviewing separately.
+
+  I changed nothing during this check.
+
+✻ Churned for 49s · done 11:37 AM

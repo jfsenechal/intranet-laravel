@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace AcMarche\Mileage\Filament\Resources\Declarations\Schemas;
 
 use AcMarche\Mileage\Models\BudgetArticle;
+use AcMarche\Mileage\Models\Declaration;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -131,8 +132,17 @@ final class DeclarationForm
                         ->label('Plaque 2')
                         ->maxLength(255),
                     Toggle::make('omnium')
-                        ->label('Omnium'),
+                        ->label('Omnium')
+                        ->disabled(fn (Declaration $record): bool => ! self::canUpdateCollegeDecision($record)),
+                    DatePicker::make('college_date')
+                        ->label('Date collège')
+                        ->visible(fn (Declaration $record): bool => self::canUpdateCollegeDecision($record)),
                 ])->columnSpanFull(),
             ]);
+    }
+
+    private static function canUpdateCollegeDecision(Declaration $declaration): bool
+    {
+        return auth()->user()?->can('updateCollegeDecision', $declaration) ?? false;
     }
 }
