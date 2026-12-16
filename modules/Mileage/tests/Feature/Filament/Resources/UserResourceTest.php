@@ -145,3 +145,72 @@ it('enrolls an existing agent into the mileage module', function (): void {
     expect($agent->roles()->pluck('name')->all())->toBe([$role->name])
         ->and(PersonalInformation::where('username', $agent->username)->value('omnium'))->toBeTruthy();
 });
+
+describe('editing an agent', function (): void {
+    beforeEach(function (): void {
+        $module = Module::factory()->create([
+            'id' => MileageServiceProvider::$module_id,
+            'allow_multiple_roles' => true,
+        ]);
+        $this->villeRole = Role::factory()->create([
+            'name' => RolesEnum::ROLE_FINANCE_DEPLACEMENT_VILLE->value,
+            'module_id' => $module->id,
+        ]);
+        $this->cpasRole = Role::factory()->create([
+            'name' => RolesEnum::ROLE_FINANCE_DEPLACEMENT_CPAS->value,
+            'module_id' => $module->id,
+        ]);
+        $this->agent = User::factory()->create();
+        $this->agent->roles()->attach($this->villeRole);
+    });
+
+    it('fills the form with the stored personal information', function (): void {
+        PersonalInformation::factory()->create([
+            'username' => $this->agent->username,
+            'omnium' => true,
+            'college_trip_date' => '2025-03-10',
+        ]);
+
+        livewire(EditUser::class, ['record' => $this->agent->id])
+            ->assertSchemaStateSet([
+                'omnium' => true,
+                'college_trip_date' => '2025-03-10',
+            ]);
+    });
+
+    it('saves the personal information and the roles', function (): void {
+        $personalInformation = PersonalInformation::factory()->create([
+            'username' => $this->agent->username,
+            'omnium' => false,
+            'college_trip_date' => '2025-03-10',
+        ]);
+        $otherModuleRole = Role::factory()->create(['module_id' => Module::factory()->create()->id]);
+        $this->agent->roles()->attach($otherModuleRole);
+
+        livewire(EditUser::class, ['record' => $this->agent->id])
+            ->fillForm([
+                'omnium' => true,
+                'college_trip_date' => '2026-01-15',
+                'roles' => [$this->cpasRole->name],
+            ])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $saved = $personalInformation->fresh();
+
+        expect($saved->omnium)->toBeTrue()
+            ->and($saved->college_trip_date)->toStartWith('2026-01-15')
+            ->and($saved->iban)->toBe($personalInformation->iban)
+            ->and($this->agent->roles()->pluck('roles.id')->all())
+            ->toEqualCanonicalizing([$this->cpasRole->id, $otherModuleRole->id]);
+    });
+
+    it('creates the personal information of an agent who has none', function (): void {
+        livewire(EditUser::class, ['record' => $this->agent->id])
+            ->fillForm(['omnium' => true])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        expect(PersonalInformation::where('username', $this->agent->username)->first()?->omnium)->toBeTrue();
+    });
+});
