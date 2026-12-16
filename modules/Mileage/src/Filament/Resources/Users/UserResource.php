@@ -7,7 +7,9 @@ namespace AcMarche\Mileage\Filament\Resources\Users;
 use AcMarche\Mileage\Filament\Resources\Users\Pages\CreateUser;
 use AcMarche\Mileage\Filament\Resources\Users\Pages\EditUser;
 use AcMarche\Mileage\Filament\Resources\Users\Pages\ListUsers;
+use AcMarche\Mileage\Filament\Resources\Users\Pages\ViewUser;
 use AcMarche\Mileage\Filament\Resources\Users\Schemas\UserForm;
+use AcMarche\Mileage\Filament\Resources\Users\Schemas\UserInfolist;
 use AcMarche\Mileage\Filament\Resources\Users\Tables\UsersTable;
 use AcMarche\Mileage\Policies\UserPolicy;
 use App\Models\User;
@@ -121,6 +123,11 @@ final class UserResource extends Resource
         return UserForm::configure($schema);
     }
 
+    public static function infolist(Schema $schema): Schema
+    {
+        return UserInfolist::configure($schema);
+    }
+
     public static function table(Table $table): Table
     {
         return UsersTable::configure($table);
@@ -138,6 +145,7 @@ final class UserResource extends Resource
         return [
             'index' => ListUsers::route('/'),
             'create' => CreateUser::route('/create'),
+            'view' => ViewUser::route('/{record}/view'),
             'edit' => EditUser::route('/{record}/edit'),
         ];
     }

@@ -6,6 +6,7 @@ use AcMarche\Mileage\Enums\RolesEnum;
 use AcMarche\Mileage\Filament\Resources\Users\Pages\CreateUser;
 use AcMarche\Mileage\Filament\Resources\Users\Pages\EditUser;
 use AcMarche\Mileage\Filament\Resources\Users\Pages\ListUsers;
+use AcMarche\Mileage\Filament\Resources\Users\Pages\ViewUser;
 use AcMarche\Mileage\Filament\Resources\Users\UserResource;
 use AcMarche\Mileage\Models\PersonalInformation;
 use AcMarche\Mileage\Providers\MileageServiceProvider;
@@ -108,6 +109,10 @@ describe('access is reserved to the mileage administrators', function (): void {
         livewire(EditUser::class, ['record' => $this->agent->id])->assertForbidden();
     });
 
+    it('forbids viewing an agent', function (): void {
+        livewire(ViewUser::class, ['record' => $this->agent->id])->assertForbidden();
+    });
+
     it('hides the resource from the navigation', function (): void {
         expect(UserResource::canAccess())->toBeFalse();
     });
@@ -194,7 +199,8 @@ describe('editing an agent', function (): void {
                 'roles' => [$this->cpasRole->name],
             ])
             ->call('save')
-            ->assertHasNoFormErrors();
+            ->assertHasNoFormErrors()
+            ->assertRedirect(UserResource::getUrl('view', ['record' => $this->agent]));
 
         $saved = $personalInformation->fresh();
 
@@ -212,5 +218,26 @@ describe('editing an agent', function (): void {
             ->assertHasNoFormErrors();
 
         expect(PersonalInformation::where('username', $this->agent->username)->first()?->omnium)->toBeTrue();
+    });
+
+    it('shows the stored values on the view page', function (): void {
+        PersonalInformation::factory()->create([
+            'username' => $this->agent->username,
+            'omnium' => true,
+            'college_trip_date' => '2025-03-10',
+        ]);
+
+        livewire(ViewUser::class, ['record' => $this->agent->id])
+            ->assertOk()
+            ->assertSchemaComponentStateSet('omnium', true, 'infolist')
+            ->assertSee('10/03/2025')
+            ->assertSee($this->villeRole->name)
+            ->assertActionVisible('edit');
+    });
+
+    it('shows the view page of an agent without personal information', function (): void {
+        livewire(ViewUser::class, ['record' => $this->agent->id])
+            ->assertOk()
+            ->assertSee('Non renseignée');
     });
 });
