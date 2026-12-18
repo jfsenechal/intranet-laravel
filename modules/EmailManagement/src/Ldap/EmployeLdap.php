@@ -34,7 +34,7 @@ final class EmployeLdap extends User
     /**
      * What the employe pages show of this entry, as a plain array Livewire can hold.
      *
-     * @return array{samaccountname: ?string, givenName: ?string, sn: ?string, mail: ?string, telephoneNumber: ?string, dn: ?string}
+     * @return array{samaccountname: ?string, givenName: ?string, sn: ?string, mail: ?string, telephoneNumber: ?string, homeDirectory: ?string, dn: ?string}
      */
     public function toRecord(): array
     {
@@ -44,6 +44,7 @@ final class EmployeLdap extends User
             'sn' => $this->getFirstAttribute('sn'),
             'mail' => $this->getFirstAttribute('mail'),
             'telephoneNumber' => $this->getFirstAttribute('telephoneNumber'),
+            'homeDirectory' => $this->getFirstAttribute('homeDirectory'),
             'dn' => $this->getDn(),
         ];
     }

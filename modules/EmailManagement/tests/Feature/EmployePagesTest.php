@@ -132,6 +132,19 @@ describe('view', function (): void {
             ->assertSee('+3284326991');
     });
 
+    it('shows the home directory only when the directory holds one', function (): void {
+        makeEmployeEntry(['homeDirectory' => '\\\\data\\ac.home\\amartin']);
+        makeEmployeEntry(['cn' => 'Jean Dupont', 'samaccountname' => 'jdupont', 'givenName' => 'Jean', 'sn' => 'Dupont']);
+
+        livewire(ViewEmployePage::class, ['samaccountname' => 'amartin'])
+            ->assertSee('Répertoire')
+            ->assertSee('\\\\data\\ac.home\\amartin');
+
+        livewire(ViewEmployePage::class, ['samaccountname' => 'jdupont'])
+            ->assertSuccessful()
+            ->assertDontSee('Répertoire');
+    });
+
     it('answers 404 for an account absent from the directory', function (): void {
         livewire(ViewEmployePage::class, ['samaccountname' => 'fantome'])->assertNotFound();
     });

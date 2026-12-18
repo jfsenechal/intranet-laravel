@@ -17,7 +17,7 @@ use Throwable;
 final class EmployeInfolist
 {
     /**
-     * @param array{samaccountname: ?string, mail: ?string} $employe also the schema's state
+     * @param  array{samaccountname: ?string, mail: ?string, homeDirectory?: ?string}  $employe  also the schema's state
      */
     public static function configure(Schema $schema, array $employe): Schema
     {
@@ -34,6 +34,9 @@ final class EmployeInfolist
                             ->label('Identifiant'),
                         TextEntry::make('dn')
                             ->label('DN'),
+                        TextEntry::make('homeDirectory')
+                            ->label('Répertoire')
+                            ->visible(filled($employe['homeDirectory'] ?? null)),
                     ]),
                 Section::make('Utilisation boîte mail')
                     ->columns()
@@ -68,8 +71,8 @@ final class EmployeInfolist
                                 }
 
                                 return match (true) {
-                                    (float)$quotaInfo['pourcentage'] >= 90 => 'danger',
-                                    (float)$quotaInfo['pourcentage'] >= 70 => 'warning',
+                                    (float) $quotaInfo['pourcentage'] >= 90 => 'danger',
+                                    (float) $quotaInfo['pourcentage'] >= 70 => 'warning',
                                     default => 'success',
                                 };
                             }),
@@ -80,13 +83,13 @@ final class EmployeInfolist
                     ->components([
                         TextEntry::make('member_of_lists')
                             ->label(ListOuEnum::LISTS->getLabel())
-                            ->state(fn(): array => self::memberOfLists($employe['mail'], ListOuEnum::LISTS))
+                            ->state(fn (): array => self::memberOfLists($employe['mail'], ListOuEnum::LISTS))
                             ->badge()
                             ->color('gray')
                             ->placeholder('Aucune'),
                         TextEntry::make('member_of_services')
                             ->label(ListOuEnum::SERVICES->getLabel())
-                            ->state(fn(): array => self::memberOfLists($employe['mail'], ListOuEnum::SERVICES))
+                            ->state(fn (): array => self::memberOfLists($employe['mail'], ListOuEnum::SERVICES))
                             ->badge()
                             ->color('gray')
                             ->placeholder('Aucun'),
@@ -120,7 +123,7 @@ final class EmployeInfolist
                     return app(ListLdapRepository::class)
                         ->memberOfLists($ou, $mail)
                         ->map(
-                            fn(ListAliasLdap $entry): string => $entry->getFirstAttribute(
+                            fn (ListAliasLdap $entry): string => $entry->getFirstAttribute(
                                 'mail'
                             ) ?? $entry->getFirstAttribute('cn')
                         )
@@ -152,7 +155,7 @@ final class EmployeInfolist
 
         $imap = ImapEmploye::fromConfig();
 
-        if (!$imap->isConfigured()) {
+        if (! $imap->isConfigured()) {
             return null;
         }
 
