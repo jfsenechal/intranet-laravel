@@ -9,8 +9,10 @@ use AcMarche\EmailManagement\Imap\ImapEmploye;
 use AcMarche\EmailManagement\Ldap\ListAliasLdap;
 use AcMarche\EmailManagement\Repository\ListLdapRepository;
 use Filament\Infolists\Components\TextEntry;
+use Filament\Schemas\Components\Callout;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Cache;
 use Throwable;
 
@@ -23,6 +25,11 @@ final class EmployeInfolist
     {
         return $schema
             ->components([
+                Callout::make('Compte désactivé')
+                    ->description("Ce compte est désactivé dans l'annuaire : l'employé ne peut plus se connecter à sa boîte mail.")
+                    ->icon(Heroicon::NoSymbol)
+                    ->danger()
+                    ->visible($employe['disabled'] ?? false),
                 Section::make('Identité')
                     ->columns()
                     ->components([

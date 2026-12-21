@@ -153,6 +153,18 @@ describe('view', function (): void {
             ->assertSee('Compte désactivé');
     });
 
+    it('warns that the account is disabled only when it is', function (): void {
+        makeEmployeEntry(['userAccountControl' => '514']);
+        makeEmployeEntry(['cn' => 'Jean Dupont', 'samaccountname' => 'jdupont', 'givenName' => 'Jean', 'sn' => 'Dupont', 'userAccountControl' => '512']);
+
+        livewire(ViewEmployePage::class, ['samaccountname' => 'amartin'])
+            ->assertSee("Ce compte est désactivé dans l'annuaire");
+
+        livewire(ViewEmployePage::class, ['samaccountname' => 'jdupont'])
+            ->assertSuccessful()
+            ->assertDontSee('Compte désactivé');
+    });
+
     it('answers 404 for an account absent from the directory', function (): void {
         livewire(ViewEmployePage::class, ['samaccountname' => 'fantome'])->assertNotFound();
     });
