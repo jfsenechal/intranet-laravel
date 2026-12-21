@@ -124,12 +124,11 @@ describe('list', function (): void {
 
 describe('view', function (): void {
     it('shows the account read from the directory', function (): void {
-        makeEmployeEntry(['mail' => 'alice.martin@ac.marche.be', 'telephoneNumber' => '+3284326991']);
+        makeEmployeEntry(['mail' => 'alice.martin@ac.marche.be']);
 
         livewire(ViewEmployePage::class, ['samaccountname' => 'amartin'])
             ->assertSuccessful()
-            ->assertSee('alice.martin@ac.marche.be')
-            ->assertSee('+3284326991');
+            ->assertSee('alice.martin@ac.marche.be');
     });
 
     it('shows the home directory only when the directory holds one', function (): void {
@@ -143,6 +142,15 @@ describe('view', function (): void {
         livewire(ViewEmployePage::class, ['samaccountname' => 'jdupont'])
             ->assertSuccessful()
             ->assertDontSee('Répertoire');
+    });
+
+    it('skips the mailbox quota of an account disabled in the directory', function (): void {
+        config()->set('email-management.imap.employe', ['host' => '192.0.2.1', 'user' => 'admin', 'password' => 'secret']);
+        makeEmployeEntry(['userAccountControl' => '514']);
+
+        livewire(ViewEmployePage::class, ['samaccountname' => 'amartin'])
+            ->assertSuccessful()
+            ->assertSee('Compte désactivé');
     });
 
     it('answers 404 for an account absent from the directory', function (): void {

@@ -28,7 +28,7 @@ final class ViewEmployePage extends Page
     public string $samaccountname = '';
 
     /**
-     * @var array{samaccountname: ?string, givenName: ?string, sn: ?string, mail: ?string, telephoneNumber: ?string, homeDirectory: ?string, dn: ?string}
+     * @var array{samaccountname: ?string, givenName: ?string, sn: ?string, mail: ?string, telephoneNumber: ?string, homeDirectory: ?string, dn: ?string, disabled: bool}
      */
     #[Locked]
     public array $employe;

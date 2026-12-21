@@ -17,7 +17,7 @@ use Throwable;
 final class EmployeInfolist
 {
     /**
-     * @param  array{samaccountname: ?string, mail: ?string, homeDirectory?: ?string}  $employe  also the schema's state
+     * @param  array{samaccountname: ?string, mail: ?string, homeDirectory?: ?string, disabled?: bool}  $employe  also the schema's state
      */
     public static function configure(Schema $schema, array $employe): Schema
     {
@@ -44,10 +44,10 @@ final class EmployeInfolist
                         TextEntry::make('quota_usage')
                             ->label('Utilisation')
                             ->state(function () use ($employe): string {
-                                $quotaInfo = self::getQuotaInfo($employe['samaccountname']);
+                                $quotaInfo = self::getQuotaInfo($employe);
 
                                 if ($quotaInfo === null) {
-                                    return 'Quota indisponible';
+                                    return ($employe['disabled'] ?? false) ? 'Compte désactivé' : 'Quota indisponible';
                                 }
 
                                 $usageMo = round($quotaInfo['usage'] / 1024, 2);
@@ -58,13 +58,13 @@ final class EmployeInfolist
                         TextEntry::make('quota_percentage')
                             ->label('Pourcentage utilisé')
                             ->state(function () use ($employe): string {
-                                $quotaInfo = self::getQuotaInfo($employe['samaccountname']);
+                                $quotaInfo = self::getQuotaInfo($employe);
 
                                 return $quotaInfo !== null ? $quotaInfo['pourcentage'].'%' : '-';
                             })
                             ->badge()
                             ->color(function () use ($employe): string {
-                                $quotaInfo = self::getQuotaInfo($employe['samaccountname']);
+                                $quotaInfo = self::getQuotaInfo($employe);
 
                                 if ($quotaInfo === null) {
                                     return 'gray';
@@ -139,17 +139,24 @@ final class EmployeInfolist
 
     /**
      * Returns null when IMAP is unconfigured or unreachable, so the quota entries degrade
-     * to "Quota indisponible" rather than throwing.
+     * to "Quota indisponible" rather than throwing, and for an account disabled in the
+     * directory, whose mailbox login the mail server refuses.
+     *
+     * A failure is cached as false, because Cache::remember() never stores null: a refused
+     * login costs the mail server's two-second delay, and three entries ask for the quota.
      *
      * Cached in the array store rather than a static property: this application runs
      * Octane, where static state persists across requests and would leak one employe's
      * quota into another's page.
      *
+     * @param  array{samaccountname: ?string, disabled?: bool}  $employe
      * @return array{usage: int, limit: int, pourcentage: string}|null
      */
-    private static function getQuotaInfo(?string $samAccountName): ?array
+    private static function getQuotaInfo(array $employe): ?array
     {
-        if ($samAccountName === null || $samAccountName === '') {
+        $samAccountName = $employe['samaccountname'];
+
+        if ($samAccountName === null || $samAccountName === '' || ($employe['disabled'] ?? false)) {
             return null;
         }
 
@@ -159,16 +166,18 @@ final class EmployeInfolist
             return null;
         }
 
-        return Cache::store('array')->remember(
+        $quota = Cache::store('array')->remember(
             'employe-quota:'.$samAccountName,
             60,
-            function () use ($imap, $samAccountName): ?array {
+            function () use ($imap, $samAccountName): array|false {
                 try {
                     return $imap->getQuota($samAccountName);
                 } catch (Throwable) {
-                    return null;
+                    return false;
                 }
             },
         );
+
+        return $quota === false ? null : $quota;
     }
 }
