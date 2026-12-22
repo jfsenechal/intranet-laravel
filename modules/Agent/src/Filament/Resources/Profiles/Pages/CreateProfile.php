@@ -110,7 +110,7 @@ final class CreateProfile extends CreateRecord
             $components[] = Select::make('username')
                 ->label('Utilisateur LDAP')
                 ->helperText('Lier à la LDAP si celle-ci existe')
-                ->options(UserRepository::listLdapUsersForSelect(true))
+                ->options(UserRepository::listLdapUsersForSelect(withoutMail: true, withDisabled: true))
                 ->searchable();
         }
 

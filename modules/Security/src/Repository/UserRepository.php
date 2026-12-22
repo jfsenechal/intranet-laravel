@@ -54,7 +54,7 @@ final class UserRepository
         return User::query()->where('username', $username)->first();
     }
 
-    public static function listLdapUsersForSelect(bool $withoutMail = false): array
+    public static function listLdapUsersForSelect(bool $withoutMail = false, bool $withDisabled = false): array
     {
         $users = [];
         foreach (LdapRepository::allUsers() as $userLdap) {
@@ -63,7 +63,7 @@ final class UserRepository
                     continue;
                 }
             }
-            if ($userLdap->isDisabled()) {
+            if (! $withDisabled && $userLdap->isDisabled()) {
                 continue;
             }
             $username = $userLdap->getFirstAttribute('samaccountname');

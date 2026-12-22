@@ -23,6 +23,15 @@ beforeEach(function (): void {
     $withoutMail->sn = 'Dupont';
     $withoutMail->givenname = 'Bob';
     $withoutMail->save();
+
+    $disabled = new UserLdap;
+    $disabled->cn = 'Claire Leroy';
+    $disabled->samaccountname = 'cleroy';
+    $disabled->sn = 'Leroy';
+    $disabled->givenname = 'Claire';
+    $disabled->mail = 'claire.leroy@marche.be';
+    $disabled->userAccountControl = '514';
+    $disabled->save();
 });
 
 afterEach(function (): void {
@@ -37,4 +46,9 @@ it('excludes ldap users without a mail address by default', function (): void {
 it('includes ldap users without a mail address when asked to', function (): void {
     expect(UserRepository::listLdapUsersForSelect(withoutMail: true))
         ->toBe(['bdupont' => 'Dupont Bob', 'amartin' => 'Martin Alice']);
+});
+
+it('includes disabled ldap users when asked to', function (): void {
+    expect(UserRepository::listLdapUsersForSelect(withDisabled: true))
+        ->toBe(['cleroy' => 'Leroy Claire', 'amartin' => 'Martin Alice']);
 });
