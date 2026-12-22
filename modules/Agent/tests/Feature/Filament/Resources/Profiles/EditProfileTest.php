@@ -10,6 +10,7 @@ use AcMarche\Hrm\Models\Employee;
 use AcMarche\Security\Models\Role;
 use App\Models\User;
 use Filament\Facades\Filament;
+use LdapRecord\Laravel\Testing\DirectoryEmulator;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
@@ -109,5 +110,48 @@ describe('supervisors', function (): void {
             ->assertHasNoFormErrors();
 
         expect($profile->refresh()->supervisors)->toEqual([$supervisor->getKey()]);
+    });
+});
+
+describe('shared mailboxes', function (): void {
+    beforeEach(function (): void {
+        DirectoryEmulator::setup('default');
+        $admin = User::factory()->create(['is_administrator' => true]);
+        $admin->roles()->attach(Role::factory()->create(['name' => RolesEnum::ROLE_AGENT_ADMIN->value]));
+        $this->actingAs($admin);
+    });
+
+    afterEach(function (): void {
+        DirectoryEmulator::tearDown();
+    });
+
+    it('keeps a saved mailbox that no longer exists in the LDAP selectable and savable', function (): void {
+        $profile = Profile::factory()->create([
+            'supervisors' => [],
+            'username' => null,
+            'emails' => ['removed.mailbox@marche.be'],
+        ]);
+
+        Livewire::test(EditProfile::class, ['record' => $profile->getKey()])
+            ->assertSee('removed.mailbox@marche.be')
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        expect($profile->refresh()->emails)->toBe(['removed.mailbox@marche.be']);
+    });
+
+    it('lets the user uncheck a mailbox that no longer exists in the LDAP', function (): void {
+        $profile = Profile::factory()->create([
+            'supervisors' => [],
+            'username' => null,
+            'emails' => ['removed.mailbox@marche.be'],
+        ]);
+
+        Livewire::test(EditProfile::class, ['record' => $profile->getKey()])
+            ->fillForm(['emails' => []])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        expect($profile->refresh()->emails)->toBe([]);
     });
 });

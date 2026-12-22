@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace AcMarche\Agent\Filament\Resources\Profiles\Schemas;
 
 use AcMarche\Agent\Filament\Forms\Components\FolderBrowser;
+use AcMarche\Agent\Models\Profile;
 use AcMarche\Hrm\Models\Employee;
 use AcMarche\Security\Models\Module;
 use AcMarche\Security\Repository\LdapRepository;
@@ -59,7 +60,8 @@ final class ProfileForm
                                 ->helperText('Cet agent ne nécessite pas d’adresse e-mail personnelle.'),
                             CheckboxList::make('emails')
                                 ->label('Mailboxes partagées')
-                                ->options(fn (): array => LdapRepository::listsAsOptions())
+                                ->options(fn (?Profile $record): array => self::mailboxOptions($record))
+                                ->allowHtml()
                                 ->columns(2)
                                 ->searchable(),
                         ]),
@@ -162,6 +164,27 @@ final class ProfileForm
                     ->persistStepInQueryString()
                     ->columnSpanFull(),
             ]);
+    }
+
+    /**
+     * The shared mailboxes from the LDAP, plus the ones saved on the profile that no longer exist there,
+     * so they stay visible and can be unchecked instead of failing the CheckboxList validation.
+     *
+     * @return array<string, string>
+     */
+    private static function mailboxOptions(?Profile $profile): array
+    {
+        $options = array_map(e(...), LdapRepository::listsAsOptions());
+
+        foreach ($profile?->emails ?? [] as $email) {
+            if (! is_string($email) || $email === '' || array_key_exists($email, $options)) {
+                continue;
+            }
+
+            $options[$email] = e($email).' <span class="text-sm text-danger-600 dark:text-danger-400">(n\'existe plus dans le LDAP)</span>';
+        }
+
+        return $options;
     }
 
     /**
