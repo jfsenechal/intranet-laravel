@@ -6,6 +6,7 @@ use AcMarche\Agent\Enums\RolesEnum;
 use AcMarche\Agent\Filament\Resources\Profiles\Pages\EditProfile;
 use AcMarche\Agent\Filament\Resources\Profiles\RelationManagers\FoldersRelationManager;
 use AcMarche\Agent\Models\Folder;
+use AcMarche\Agent\Models\History;
 use AcMarche\Agent\Models\Profile;
 use AcMarche\Agent\Models\Share;
 use AcMarche\Hrm\Models\Employee;
@@ -122,22 +123,40 @@ describe('folders', function (): void {
         $this->actingAs($admin);
     });
 
-    it('does not offer to edit the folders, which come from the directory', function (): void {
-        $profile = Profile::factory()->create();
+    it('saves the suggested folders without touching the folders from the directory', function (): void {
+        $granted = Folder::query()->create(['name' => 'pcs_commun', 'description' => 'M:\pcs\commun']);
+        $suggested = Folder::query()->create(['name' => 'travaux_cimetieres', 'description' => 'M:\travaux\cimetieres']);
+        $profile = Profile::factory()->create(['supervisors' => [], 'username' => null, 'emails' => []]);
+        $profile->grantedFolders()->attach($granted);
 
         Livewire::test(EditProfile::class, ['record' => $profile->getKey()])
-            ->assertFormFieldDoesNotExist('folders');
+            ->assertFormFieldDoesNotExist('folders')
+            ->fillForm(['suggestedFolders' => [$suggested->id, $granted->id]])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        expect($profile->suggestedFolders()->pluck('folders.id')->all())->toBe([$suggested->id])
+            ->and($profile->grantedFolders()->pluck('folders.id')->all())->toBe([$granted->id]);
+
+        $history = History::query()->where('profile_id', $profile->id)->where('name', 'dossiers suggérés')->sole();
+
+        expect($history->old_value)->toBe([])
+            ->and($history->new_value)->toBe(['M:\travaux\cimetieres']);
     });
 
     it('lists the share path of the granted folders in the folders tab', function (): void {
         $folder = Folder::query()->create(['name' => 'travaux_cimetieres', 'description' => 'M:\travaux\cimetieres']);
         $profile = Profile::factory()->create();
-        $profile->folders()->attach($folder);
+        $suggested = Folder::query()->create(['name' => 'pcs_commun', 'description' => 'M:\pcs\commun']);
+        $profile->grantedFolders()->attach($folder);
+        $profile->suggestedFolders()->attach($suggested);
 
         Livewire::test(FoldersRelationManager::class, ['ownerRecord' => $profile, 'pageClass' => EditProfile::class])
             ->loadTable()
-            ->assertCanSeeTableRecords([$folder])
+            ->assertCanSeeTableRecords([$folder, $suggested])
             ->assertTableColumnStateSet('description', 'M:\travaux\cimetieres', $folder)
+            ->assertTableColumnStateSet('suggestion', 'Active Directory', $folder)
+            ->assertTableColumnStateSet('suggestion', 'Suggéré', $suggested)
             ->assertTableActionDoesNotExist('detach')
             ->assertTableActionDoesNotExist('attach');
     });

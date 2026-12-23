@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace AcMarche\Agent\Filament\Resources\Profiles\Schemas;
 
+use AcMarche\Agent\Models\Folder;
 use AcMarche\Agent\Models\Profile;
 use AcMarche\Hrm\Models\Contract;
 use AcMarche\Hrm\Models\Employee;
@@ -81,6 +82,18 @@ final class ProfileInfolist
                             ->label('Responsables')
                             ->state(fn (Profile $record): array => $record->supervisorNames())
                             ->listWithLineBreaks(),
+                        TextEntry::make('suggested_folders')
+                            ->label('Dossiers suggérés')
+                            ->helperText('À ajouter dans l\'Active Directory')
+                            ->state(fn (Profile $record): array => $record->suggestedFolders
+                                ->map(fn (Folder $folder): string => $folder->label())
+                                ->sort(SORT_NATURAL | SORT_FLAG_CASE)
+                                ->values()
+                                ->all())
+                            ->badge()
+                            ->color('warning')
+                            ->visible(fn (Profile $record): bool => $record->suggestedFolders->isNotEmpty())
+                            ->columnSpanFull(),
                     ]),
                 Grid::make(2)->schema([
                     Section::make('Matériel')

@@ -206,6 +206,34 @@ describe('resume pdf folders', function (): void {
     });
 });
 
+describe('suggested folders', function (): void {
+    it('shows the suggested folders on the profile', function (): void {
+        $profile = Profile::factory()->create();
+        $profile->suggestedFolders()->attach(Folder::query()->create(['name' => 'travaux_cimetieres', 'description' => 'M:\travaux\cimetieres']));
+        $profile->grantedFolders()->attach(Folder::query()->create(['name' => 'pcs_commun', 'description' => 'M:\pcs\commun']));
+
+        Livewire::test(ViewProfile::class, ['record' => $profile->getKey()])
+            ->assertSee('Dossiers suggérés')
+            ->assertSchemaStateSet(['suggested_folders' => ['M:\travaux\cimetieres']]);
+    });
+
+    it('lists the suggestions apart from the granted folders in the resume', function (): void {
+        Pdf::fake();
+        $profile = Profile::factory()->create();
+        $profile->grantedFolders()->attach(Folder::query()->create(['name' => 'pcs_commun', 'description' => 'M:\pcs\commun']));
+        $profile->suggestedFolders()->attach(Folder::query()->create(['name' => 'travaux_cimetieres', 'description' => 'M:\travaux\cimetieres']));
+
+        Livewire::test(ViewProfile::class, ['record' => $profile->getKey()])
+            ->callAction('exportResume');
+
+        Pdf::assertRespondedWithPdf(
+            fn (Spatie\LaravelPdf\PdfBuilder $pdf): bool => $pdf->viewData['folderPaths'] === ['M:\pcs\commun']
+                && $pdf->viewData['suggestedFolderPaths'] === ['M:\travaux\cimetieres']
+                && str_contains($pdf->getHtml(), 'M:\travaux\cimetieres')
+        );
+    });
+});
+
 describe('resume pdf view', function (): void {
     it('lists the supervisors by name instead of employee id', function (): void {
         $supervisor = Employee::factory()->create(['last_name' => 'Dupont', 'first_name' => 'Marie']);

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace AcMarche\Agent\Filament\Resources\Profiles\Schemas;
 
+use AcMarche\Agent\Filament\Forms\Components\FolderBrowser;
 use AcMarche\Agent\Models\Profile;
 use AcMarche\Hrm\Models\Employee;
 use AcMarche\Security\Models\Module;
@@ -142,7 +143,15 @@ final class ProfileForm
                                 ->bulkToggleable(),
 
                         ]),
-
+                    Step::make('Dossiers')
+                        ->icon(Heroicon::OutlinedFolder)
+                        ->schema([
+                            FolderBrowser::make('suggestedFolders')
+                                ->label('Dossiers à ajouter dans l\'Active Directory')
+                                ->helperText('Suggestion pour l\'informatique : elle reste affichée sur la fiche jusqu\'à ce que le compte soit ajouté au groupe dans l\'Active Directory.')
+                                ->relationship('suggestedFolders')
+                                ->saveRelationshipsUsing(fn (Profile $record, ?array $state) => $record->syncSuggestedFolders($state ?? [])),
+                        ]),
                     Step::make('Remarques')
                         ->icon(Heroicon::OutlinedDocumentText)
                         ->schema([

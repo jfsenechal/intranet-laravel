@@ -210,6 +210,37 @@ describe('profile folders', function (): void {
             ->and($withoutAccount->folders()->count())->toBe(0);
     });
 
+    it('keeps a suggested folder the account is not a member of', function (): void {
+        makeGroup('travaux_cimetieres', 'M:\travaux\cimetieres', AC_DN, ['CN=Martin Alice,'.USERS_DN]);
+        $this->artisan('agent:sync-folders')->assertSuccessful();
+        $folder = Folder::query()->where('name', 'travaux_cimetieres')->sole();
+
+        $profile = Profile::factory()->create(['username' => 'jdupont']);
+        $profile->suggestedFolders()->attach($folder);
+
+        $this->artisan('agent:sync-folders')->assertSuccessful();
+
+        expect($profile->suggestedFolders()->pluck('folders.id')->all())->toBe([$folder->id])
+            ->and($profile->grantedFolders()->count())->toBe(0);
+    });
+
+    it('turns a suggested folder into a granted one once the account is a member', function (): void {
+        $account = makeAccount('jdupont', 'Dupont Jean');
+        $group = makeGroup('travaux_cimetieres', 'M:\travaux\cimetieres', AC_DN);
+        $this->artisan('agent:sync-folders')->assertSuccessful();
+        $folder = Folder::query()->where('name', 'travaux_cimetieres')->sole();
+
+        $profile = Profile::factory()->create(['username' => 'jdupont']);
+        $profile->suggestedFolders()->attach($folder);
+
+        $group->member = [$account->getDn()];
+        $group->save();
+        $this->artisan('agent:sync-folders')->assertSuccessful();
+
+        expect($profile->grantedFolders()->pluck('folders.id')->all())->toBe([$folder->id])
+            ->and($profile->suggestedFolders()->count())->toBe(0);
+    });
+
     it('changes nothing when no account is found in the directory', function (): void {
         UserLdap::query()->findBy('samaccountname', 'amartin')->delete();
         $profile = Profile::factory()->create(['username' => 'amartin']);

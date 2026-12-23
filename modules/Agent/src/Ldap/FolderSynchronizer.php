@@ -22,6 +22,8 @@ use LdapRecord\Query\Collection;
  *
  * Then the folders of every profile are set to the groups its account is a member of,
  * directly or through another synced group: profile folders are read-only in the panel.
+ * A folder an agent admin suggested (suggestion = true) is kept until the account joins the
+ * group, then it becomes a regular link (suggestion = false).
  *
  * Run by agent:sync-folders and by the "Synchroniser" action of the folders list. Kept out of
  * the command so the panel does not go through Artisan: under Octane the console kernel, and
@@ -233,7 +235,7 @@ final class FolderSynchronizer
 
     /**
      * profile_folder has no foreign key on folder_id in production (the table was renamed from
-     * the legacy agent_dossier), so the links are removed explicitly.
+     * the legacy agent_dossier), so the links are removed explicitly, suggestions included.
      *
      * @param  list<string|null>  $seenGuids
      */
@@ -261,7 +263,8 @@ final class FolderSynchronizer
     }
 
     /**
-     * A profile without username, or whose account is gone from the directory, has no folder.
+     * A profile without username, or whose account is gone from the directory, has no folder
+     * from the directory: only its suggestions are kept.
      *
      * @param  array<string, string>  $userDnsByUsername
      * @param  array<string, list<int>>  $folderIdsByMemberDn
@@ -278,21 +281,31 @@ final class FolderSynchronizer
                         : null;
 
                     $expected = array_values(array_unique($userDn !== null ? ($folderIdsByMemberDn[$userDn] ?? []) : []));
-                    $current = $profile->folders->modelKeys();
+                    [$suggestedLinks, $grantedLinks] = $profile->folders
+                        ->partition(fn (Folder $folder): bool => (bool) $folder->pivot->suggestion);
+                    $granted = $grantedLinks->modelKeys();
+                    $suggested = $suggestedLinks->modelKeys();
 
-                    $attached = array_diff($expected, $current);
-                    $detached = array_diff($current, $expected);
-                    if ($attached === [] && $detached === []) {
+                    $attached = array_diff($expected, $granted, $suggested);
+                    $confirmed = array_values(array_intersect($expected, $suggested));
+                    $detached = array_diff($granted, $expected);
+                    if ($attached === [] && $confirmed === [] && $detached === []) {
                         continue;
                     }
 
                     $this->log('Profile '.($profile->username ?? '#'.$profile->id)
-                        .': +'.count($attached).' -'.count($detached));
+                        .': +'.count($attached).' -'.count($detached).' suggestions granted '.count($confirmed));
                     $this->profilesChanged++;
 
-                    if (! $this->dryRun) {
-                        $profile->folders()->sync($expected);
+                    if ($this->dryRun) {
+                        continue;
                     }
+
+                    if ($confirmed !== []) {
+                        $profile->folders()->updateExistingPivot($confirmed, ['suggestion' => false]);
+                    }
+
+                    $profile->grantedFolders()->sync($expected);
                 }
             });
     }

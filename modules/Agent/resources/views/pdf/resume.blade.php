@@ -107,6 +107,14 @@
         @else
             <p class="text-sm text-gray-500">Aucun</p>
         @endif
+        @if($suggestedFolderPaths !== [])
+            <p class="text-sm font-semibold text-amber-700 mt-3 mb-1">Suggérés, à ajouter dans l'Active Directory</p>
+            <ul class="list-disc list-inside text-sm bg-amber-50 rounded-lg border border-amber-200 p-3">
+                @foreach($suggestedFolderPaths as $path)
+                    <li>{{ $path }}</li>
+                @endforeach
+            </ul>
+        @endif
     </section>
 
     <section class="mb-6">

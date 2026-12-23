@@ -8,6 +8,7 @@ use AcMarche\Agent\Models\Folder;
 use AcMarche\Agent\Models\Profile;
 use AcMarche\Hrm\Models\Employee;
 use AcMarche\Security\Models\Module;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Mail\Attachment;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -59,18 +60,19 @@ final class ProfilePdfExport
     }
 
     /**
-     * @return array{profile: Profile, employee: Employee|null, email: string|null, modules: Collection<int, Module>, folderPaths: list<string>}
+     * @return array{profile: Profile, employee: Employee|null, email: string|null, modules: Collection<int, Module>, folderPaths: list<string>, suggestedFolderPaths: list<string>}
      */
     private static function viewData(Profile $profile): array
     {
-        $profile->loadMissing(['hardware', 'phone', 'externalApplications', 'folders', 'user']);
+        $profile->loadMissing(['hardware', 'phone', 'externalApplications', 'grantedFolders', 'suggestedFolders', 'user']);
 
         return [
             'profile' => $profile,
             'employee' => self::employee($profile),
             'email' => $profile->user?->email,
             'modules' => self::modules($profile),
-            'folderPaths' => self::folderPaths($profile),
+            'folderPaths' => self::folderPaths($profile->grantedFolders),
+            'suggestedFolderPaths' => self::folderPaths($profile->suggestedFolders),
         ];
     }
 
@@ -103,13 +105,14 @@ final class ProfilePdfExport
     }
 
     /**
-     * Share path of every folder granted to the profile, e.g. "M:\travaux\cimetieres", see Folder::label().
+     * Share path of every folder, e.g. "M:\travaux\cimetieres", see Folder::label().
      *
+     * @param  EloquentCollection<int, Folder>  $folders
      * @return list<string>
      */
-    private static function folderPaths(Profile $profile): array
+    private static function folderPaths(EloquentCollection $folders): array
     {
-        return $profile->folders
+        return $folders
             ->map(fn (Folder $folder): string => $folder->label())
             ->sort(SORT_NATURAL | SORT_FLAG_CASE)
             ->values()

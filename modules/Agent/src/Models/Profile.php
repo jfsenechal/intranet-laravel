@@ -38,6 +38,8 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property-read ProfilePhone|null $phone
  * @property-read \Illuminate\Database\Eloquent\Collection<int, ExternalApplication> $externalApplications
  * @property-read \Illuminate\Database\Eloquent\Collection<int, Folder> $folders
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, Folder> $grantedFolders
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, Folder> $suggestedFolders
  * @property-read \Illuminate\Database\Eloquent\Collection<int, History> $histories
  * @property-read \Illuminate\Database\Eloquent\Collection<int, Share> $shares
  */
@@ -137,11 +139,50 @@ final class Profile extends Model
     }
 
     /**
+     * Every folder linked to the profile: the Active Directory groups of the account, written by
+     * agent:sync-folders (suggestion = false), and the folders an agent admin suggests adding
+     * to the account (suggestion = true).
+     *
      * @return BelongsToMany<Folder>
      */
     public function folders(): BelongsToMany
     {
-        return $this->belongsToMany(Folder::class, 'profile_folder');
+        return $this->belongsToMany(Folder::class, 'profile_folder')
+            ->withPivot('suggestion');
+    }
+
+    /**
+     * @return BelongsToMany<Folder>
+     */
+    public function grantedFolders(): BelongsToMany
+    {
+        return $this->belongsToMany(Folder::class, 'profile_folder')
+            ->withPivotValue('suggestion', false);
+    }
+
+    /**
+     * @return BelongsToMany<Folder>
+     */
+    public function suggestedFolders(): BelongsToMany
+    {
+        return $this->belongsToMany(Folder::class, 'profile_folder')
+            ->withPivotValue('suggestion', true);
+    }
+
+    /**
+     * Replaces the suggestions with the given folders, skipping those the account already
+     * has in Active Directory: they cannot be linked twice.
+     *
+     * @param  array<int, int|string>  $folderIds
+     */
+    public function syncSuggestedFolders(array $folderIds): void
+    {
+        $folderIds = array_values(array_diff(
+            array_unique(array_map(intval(...), $folderIds)),
+            $this->grantedFolders()->pluck('folders.id')->all(),
+        ));
+
+        $this->suggestedFolders()->sync($folderIds);
     }
 
     /**

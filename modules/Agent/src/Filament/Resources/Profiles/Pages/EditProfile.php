@@ -7,6 +7,7 @@ namespace AcMarche\Agent\Filament\Resources\Profiles\Pages;
 use AcMarche\Agent\Concerns\TracksHistoryTrait;
 use AcMarche\Agent\Filament\Resources\Profiles\ProfileResource;
 use AcMarche\Agent\Models\ExternalApplication;
+use AcMarche\Agent\Models\Folder;
 use AcMarche\Security\Models\Module;
 use Filament\Actions\ViewAction;
 use Filament\Resources\Pages\EditRecord;
@@ -55,6 +56,7 @@ final class EditProfile extends EditRecord
 
         $this->oldRelationIds = [
             'externalApplications' => $profile->externalApplications()->pluck('external_applications.id')->all(),
+            'suggestedFolders' => $profile->suggestedFolders()->pluck('folders.id')->all(),
         ];
 
         $this->oldRelationAttributes = [
@@ -86,6 +88,14 @@ final class EditProfile extends EditRecord
             $this->oldRelationIds['externalApplications'],
             $profile->externalApplications()->pluck('external_applications.id')->all(),
             static fn ($id): string => ExternalApplication::find($id)?->name ?? "ID: {$id}",
+        );
+
+        $this->trackRelationIds(
+            $profile,
+            'dossiers suggérés',
+            $this->oldRelationIds['suggestedFolders'],
+            $profile->suggestedFolders()->pluck('folders.id')->all(),
+            static fn ($id): string => Folder::find($id)?->label() ?? "ID: {$id}",
         );
 
         $profile->refresh();
