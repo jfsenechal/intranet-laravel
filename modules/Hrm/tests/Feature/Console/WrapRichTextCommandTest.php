@@ -25,7 +25,7 @@ it('leaves content already starting with a block element untouched', function (s
     expect($deadline->refresh()->note)->toBe($stored);
 })->with([
     'paragraph' => ['<p>Déjà du <strong>HTML</strong></p>'],
-    'bullet list' => ['<ul><li>Un</li><li>Deux</li></ul>'],
+    'bullet list' => ['<ul><li><p>Un</p></li><li><p>Deux</p></li></ul>'],
     'heading' => ['<h2>Titre</h2><p>Suite</p>'],
 ]);
 

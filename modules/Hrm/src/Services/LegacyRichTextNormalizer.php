@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace AcMarche\Hrm\Services;
 
+use Dom\Element;
+use Dom\HTMLDocument;
+use Dom\Node;
+use Dom\Text;
+
 /**
  * Converts legacy plain-text values (former textareas displayed with nl2br())
  * into HTML for RichEditor columns, while leaving values that already contain
@@ -11,6 +16,17 @@ namespace AcMarche\Hrm\Services;
  */
 final class LegacyRichTextNormalizer
 {
+    /**
+     * Elements TipTap parses as blocks; anything else is inline content. A
+     * `div` counts as a block only until replaceDivisions() removes it.
+     *
+     * @var array<int, string>
+     */
+    private const array BLOCK_ELEMENTS = [
+        'p', 'ul', 'ol', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+        'blockquote', 'div', 'pre', 'table', 'figure', 'hr',
+    ];
+
     /**
      * @return string|null The HTML representation, or the original value when it
      *                     is already HTML, empty, or null.
@@ -31,10 +47,12 @@ final class LegacyRichTextNormalizer
     /**
      * Prepare a stored value for a RichEditor field.
      *
-     * TipTap needs the content to start with a block element, otherwise the
-     * whole value is loaded as a single inline node and the user cannot create
-     * a new line. Legacy values saved as bare inline HTML (`Ligne 1<br>Ligne 2`)
-     * are therefore wrapped in a paragraph.
+     * TipTap only accepts block nodes at the root of the document and inside
+     * blockquotes and list items. Inline content found there (legacy bare
+     * HTML such as `Ligne 1<br>Ligne 2`, or text pasted next to a blockquote
+     * from an email) produces an invalid document: the user can then neither
+     * create a new line nor paste. Each such run of inline content is
+     * therefore wrapped in a paragraph.
      *
      * @return string|null The HTML ready for the editor, or the original value
      *                     when it is empty or null.
@@ -47,11 +65,7 @@ final class LegacyRichTextNormalizer
             return $normalized;
         }
 
-        if ($this->startsWithBlockElement($normalized)) {
-            return $normalized;
-        }
-
-        return '<p>'.$normalized.'</p>';
+        return $this->wrapStrayInlineContent($normalized);
     }
 
     /**
@@ -66,15 +80,134 @@ final class LegacyRichTextNormalizer
     }
 
     /**
-     * Detect a leading block-level tag, the only shape TipTap treats as a
-     * standalone block the user can type after.
+     * Wrap every run of inline nodes sitting directly in the document root, a
+     * blockquote or a list item in a paragraph. The value is returned as is
+     * when nothing needs wrapping, so valid content is never re-serialized.
      */
-    public function startsWithBlockElement(string $value): bool
+    private function wrapStrayInlineContent(string $html): string
     {
-        return (bool) preg_match(
-            '/^\s*<(p|ul|ol|h[1-6]|blockquote|div|pre|table|figure|hr)\b/i',
-            $value,
+        $document = HTMLDocument::createFromString(
+            '<!DOCTYPE html><html><body>'.$html.'</body></html>',
+            LIBXML_NOERROR,
+            'UTF-8',
         );
+
+        $body = $document->body;
+
+        if ($body === null) {
+            return $html;
+        }
+
+        $hasWrapped = $this->replaceDivisions($body);
+        $hasWrapped = $this->wrapInlineRunsOf($body) || $hasWrapped;
+
+        foreach ($body->querySelectorAll('blockquote, li') as $container) {
+            $hasWrapped = $this->wrapInlineRunsOf($container) || $hasWrapped;
+        }
+
+        return $hasWrapped ? $body->innerHTML : $html;
+    }
+
+    /**
+     * TipTap has no node for `<div>` (pasted email quotes and signatures):
+     * its text would end up inline. A div holding only inline content becomes
+     * a paragraph; one holding blocks is unwrapped. Innermost divs go first.
+     *
+     * @return bool Whether at least one div was replaced.
+     */
+    private function replaceDivisions(Element $body): bool
+    {
+        $divisions = array_reverse(iterator_to_array($body->querySelectorAll('div')));
+
+        foreach ($divisions as $division) {
+            if ($this->containsBlockElement($division)) {
+                $division->replaceWith(...iterator_to_array($division->childNodes));
+
+                continue;
+            }
+
+            $paragraph = $body->ownerDocument->createElement('p');
+            $paragraph->append(...iterator_to_array($division->childNodes));
+            $division->replaceWith($paragraph);
+        }
+
+        return $divisions !== [];
+    }
+
+    private function containsBlockElement(Element $element): bool
+    {
+        foreach ($element->children as $child) {
+            if ($this->isBlockElement($child)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function isBlockElement(Node $node): bool
+    {
+        return $node instanceof Element
+            && in_array(mb_strtolower($node->localName), self::BLOCK_ELEMENTS, true);
+    }
+
+    /**
+     * @return bool Whether at least one run of inline nodes was wrapped.
+     */
+    private function wrapInlineRunsOf(Element $container): bool
+    {
+        /** @var array<int, array<int, Node>> $runs */
+        $runs = [];
+        $currentRun = [];
+
+        foreach (iterator_to_array($container->childNodes) as $child) {
+            if ($this->isBlockElement($child)) {
+                $runs[] = $currentRun;
+                $currentRun = [];
+
+                continue;
+            }
+
+            $currentRun[] = $child;
+        }
+
+        $runs[] = $currentRun;
+        $hasWrapped = false;
+
+        foreach ($runs as $run) {
+            if (! $this->hasVisibleContent($run)) {
+                continue;
+            }
+
+            $paragraph = $container->ownerDocument->createElement('p');
+            $run[0]->before($paragraph);
+            $paragraph->append(...$run);
+            $hasWrapped = true;
+        }
+
+        return $hasWrapped;
+    }
+
+    /**
+     * A run made only of whitespace (or comments) between two blocks is
+     * formatting, not content, and is left alone. A non-breaking space is
+     * content: TipTap keeps it as a text node.
+     *
+     * @param  array<int, Node>  $run
+     */
+    private function hasVisibleContent(array $run): bool
+    {
+        foreach ($run as $node) {
+            if ($node instanceof Element) {
+                return true;
+            }
+
+            if ($node instanceof Text && mb_trim($node->textContent, " \t\n\r\f") !== '') {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
