@@ -1,0 +1,1418 @@
+ ▐▛███▛█   Claude Code v2.1.357
+▝▜██████▀  Opus 5.5 with medium effort · Claude Pro
+ ▝▝   ▝▝   /var/www/intranet-laravel
+
+  ✉ You've got mail · a letter from the Claude Code team · /letter to open
+
+❯ /clear                                                                        
+
+❯ why for actu module, user can access to this news                             
+  news 5416                                                                     
+  userid 589                                                                    
+
+  Ran 4 shell commands (ctrl+o to expand)
+
+● Now the data.
+
+  Called laravel-boost 5 times, ran 1 shell command · 2 failed (ctrl+o to expand)
+
+● She holds ROLE_NEWS_CPAS but not ROLE_NEWS_VILLE, and the news is VILLE. Under
+  the authenticated rules she shouldn't see it, so let me check the other ways
+  in.
+
+  Ran 3 shell commands (ctrl+o to expand)
+
+● Lists are filtered. Let me check what the policy actually returns for this
+  pair.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● She can see it because she wasn't logged in when she saw it. When she's logged
+  in, the app blocks it.
+
+  The data
+  - News 5416 ("Frais de déplacements 2026…") belongs to the VILLE department.
+    It was written by nhavet.
+  - User 589 (hlefebvre) has only ROLE_NEWS_CPAS and
+    ROLE_FINANCE_DEPLACEMENT_VILLE. She doesn't have ROLE_NEWS_VILLE, she isn't
+    an administrator and she isn't the author.
+
+  Logged in, she's blocked. I ran the checks against her account:
+  - DepartmentEnum::visibleTo($user) gives [COMMON, CPAS].
+  - The view policy check returns false.
+  - The visibleTo scope doesn't return the news, so it's missing from the panel
+    list, the dashboard and the home "latest news" block.
+  - She isn't sent the email either, because the listener only mails holders of
+    ROLE_NEWS_VILLE.
+
+  As a guest, she gets in two ways:
+  1. Guests are given VILLE on purpose.
+     modules/News/src/Enums/DepartmentEnum.php:39 returns [COMMON, VILLE] when
+     there's no user. The guest policy check for 5416 returns true. So on the
+     public home page, logged out, the news is listed and links to
+     route('news.show'). A logged-out visitor sees more than a logged-in
+     CPAS-only user.
+  2. The public page checks nothing. /actualites/{news} uses
+     NewsController::show() at
+     modules/News/src/Http/Controllers/NewsController.php:16, which has no
+     authorize() call and no department check. Anyone with the ID or slug can
+     open any news, including CPAS ones that guests aren't meant to see.
+
+  So either she opened the site without logging in, or someone gave her a
+  /actualites/... link.
+
+  Possible fixes:
+  - Call Gate::authorize('view', $news) in NewsController::show(). This closes
+    hole 2.
+  - Decide whether guests should still see VILLE news. If not, visibleTo(null)
+    should return only [COMMON]. If so, a CPAS-only user can always see VILLE
+    news by logging out, so the logged-in restriction isn't really a security
+    limit.
+
+  Should I add the authorization check to the public news page and limit guests
+  to COMMON news only, with tests?
+
+✻ Churned for 1m 5s · done 11:53 AM
+
+❯ i don't see she has role news_cpas in                                         
+  http://127.0.0.1:8000/security/users/589                                      
+
+  Called laravel-boost, ran 4 shell commands (ctrl+o to expand)
+
+● The page only lists modules she's attached to. Let me check whether revoking a
+  module also removes its roles.
+
+  Called laravel-boost 3 times, ran 1 shell command · 1 failed (ctrl+o to expand)
+
+● Almost all of these are news roles. Something gives them out automatically.
+  Let me find what.
+
+  Ran 3 shell commands (ctrl+o to expand)
+
+● The role is in the database, but the page can't show it. It only lists roles
+  under modules the user is attached to, and she isn't attached to the
+  Actualités module.
+
+  Why it doesn't show
+  - /security/users/589 lists the user's modules from module_user through
+    ModuleRelationManager. The "Rôles attribués" column then shows her roles for
+    each listed module (modules/Security/src/Filament/Resources/Modules/Tables/
+    ModuleTables.php:63-81).
+  - Her only module is Frais de déplacement (13). Her role_user table also has
+    ROLE_NEWS_CPAS, which belongs to Actualités (module 15). She has no
+    module_user row for 15, so that role never appears anywhere on the page.
+
+  Where the role came from
+  - The migration database/migrations/2026_10_08_084845_replace_user_departments
+    _with_department_roles.php turned the old users.departments column into
+    ROLE_NEWS_VILLE / ROLE_NEWS_CPAS. It inserted only into role_user and never
+    attached module 15.
+  - Her old departments value must have been CPAS, even though her email is
+    @ac.marche.be (Ville). That's why she reads CPAS news but not VILLE news.
+  - UserHandler::assignNewsRole() (modules/Security/src/Ldap/UserHandler.php:44)
+    does the same thing for new LDAP users: it adds the news role without the
+    module.
+
+  This affects many users. 267 users have 275 roles whose module isn't attached
+  to them:
+
+  ┌──────────────────────────────┬───────┐
+  │             Role             │ Users │
+  ├──────────────────────────────┼───────┤
+  │ ROLE_NEWS_VILLE              │ 173   │
+  ├──────────────────────────────┼───────┤
+  │ ROLE_NEWS_CPAS               │ 94    │
+  ├──────────────────────────────┼───────┤
+  │ ROLE_CPAS_MEAL (no module)   │ 5     │
+  ├──────────────────────────────┼───────┤
+  │ ROLE_AGENT (module 40)       │ 2     │
+  ├──────────────────────────────┼───────┤
+  │ ROLE_PUBLICATION (no module) │ 1     │
+  └──────────────────────────────┴───────┘
+
+  None of these roles can be seen or edited from the user page.
+
+  For her specifically: if she should read VILLE news, give her ROLE_NEWS_VILLE,
+  and probably remove ROLE_NEWS_CPAS. Right now you can't do that from her page
+  without first adding the Actualités module to her.
+
+  Ways to fix it in general:
+  1. Write a data migration that attaches module 15 to every user holding a news
+     role, and make assignNewsRole() attach the module too. The roles then show
+     and can be edited on the user page.
+  2. Or change the user page so it also shows roles whose module isn't attached
+     to the user.
+
+  Option 1 matches how the rest of the security module works.
+
+  Should I write the migration that attaches the Actualités module to the 267
+  users with a news role, and update assignNewsRole() to attach the module too?
+
+✻ Churned for 49s · done 11:57 AM
+
+❯ yes, write the migration and fix assignNewsRole                               
+
+  Called laravel-boost, ran 5 shell commands (ctrl+o to expand)
+
+● I've read the code and the existing tests. Next I'm writing the migration,
+  then the assignNewsRole() fix and their tests.
+
+● Bash(cd /var/www/intranet-laravel; php artisan make:migration
+      attach_news_module_to_news_role_holders --no-interaction; cat
+      modules/Security/database/factories/Modul…)
+  ⎿   INFO Migration [database/migrations/2026_12_23_110055_attach_news_mod
+     ule_to_news_role_holders.php] created successfully.
+     … +34 lines (ctrl+o to expand)
+  ⎿  Created database/migrations/2026_12_23_110055_attach_news_module_to_ne
+     ws_role_holders.php +17
+       1 +<?php                                                          
+       2 +                                                               
+       3 +declare(strict_types=1);                                       
+       4 +                                                               
+       5 +use Illuminate\Database\Migrations\Migration;                  
+       6 +use Illuminate\Database\Schema\Blueprint;                      
+       7 +use Illuminate\Support\Facades\Schema;                         
+       8 +                                                               
+       9 +return new class() extends Migration                           
+      10 +{                                                              
+      11 +    public function up(): void                                 
+      12 +    {                                                          
+      13 +        Schema::table('news_role_holders', function (Blueprint 
+         +$table) {                                                      
+      14 +            //                                                 
+      15 +        });                                                    
+      16 +    }                                                          
+      17 +};                                                             
+
+● Write(database/migrations/2026_12_23_110055_attach_news_module_to_news_role_ho
+       lders.php)
+  ⎿  Added 40 lines, removed 6 lines
+       3  declare(strict_types=1);
+       4 
+       5  use Illuminate\Database\Migrations\Migration;
+       6 -use Illuminate\Database\Schema\Blueprint;                      
+       7 -use Illuminate\Support\Facades\Schema;                         
+       6 +use Illuminate\Support\Facades\DB;                             
+       7 
+       9 -return new class() extends Migration                           
+       8 +return new class extends Migration                             
+       9  {
+      10 +    /**                                                        
+      11 +     * The values of the News RolesEnum department roles, spell
+         +ed out so the                                                  
+      12 +     * migration keeps working if the enum changes later.      
+      13 +     *                                                         
+      14 +     * @var list<string>                                       
+      15 +     */                                                        
+      16 +    private const NEWS_ROLES = ['ROLE_NEWS_VILLE', 'ROLE_NEWS_C
+         +PAS'];                                                         
+      17 +                                                               
+      18 +    /**                                                        
+      19 +     * Attach the module of their news role to every holder who
+         + lacks it.                                                     
+      20 +     *                                                         
+      21 +     * The department roles migration and UserHandler::assignNe
+         +wsRole() gave                                                  
+      22 +     * these roles without attaching the module, so the securit
+         +y user page,                                                   
+      23 +     * which lists roles under the user's modules, neither show
+         +ed nor let an                                                  
+      24 +     * admin edit them.                                        
+      25 +     */                                                        
+      26      public function up(): void
+      27      {
+      13 -        Schema::table('news_role_holders', function (Blueprint 
+         -$table) {                                                      
+      14 -            //                                                 
+      15 -        });                                                    
+      28 +        DB::table('module_user')->insertOrIgnoreUsing(         
+      29 +            ['user_id', 'module_id'],                          
+      30 +            DB::table('role_user')                             
+      31 +                ->join('roles', 'roles.id', '=', 'role_user.rol
+         +e_id')                                                         
+      32 +                ->whereIn('roles.name', self::NEWS_ROLES)      
+      33 +                ->whereNotNull('roles.module_id')              
+      34 +                ->whereNotExists(fn ($query) => $query->select(
+         +DB::raw(1))                                                    
+      35 +                    ->from('module_user')                      
+      36 +                    ->whereColumn('module_user.user_id', 'role_
+         +user.user_id')                                                 
+      37 +                    ->whereColumn('module_user.module_id', 'rol
+         +es.module_id'))                                                
+      38 +                ->distinct()                                   
+      39 +                ->select(['role_user.user_id', 'roles.module_id
+         +']),                                                           
+      40 +        );                                                     
+      41      }
+      42 +                                                               
+      43 +    /**                                                        
+      44 +     * Irreversible: the attachments made here cannot be told a
+         +part from the                                                  
+      45 +     * ones an admin made.                                     
+      46 +     */                                                        
+      47 +    public function down(): void                               
+      48 +    {                                                          
+      49 +        //                                                     
+      50 +    }                                                          
+      51  };
+
+● Update(modules/Security/src/Ldap/UserHandler.php)
+  ⎿  Added 9 lines, removed 2 lines
+      40       * Give a newly created user the news role of the departmen
+          t their email
+      41       * belongs to, so they read and receive its news right away
+          . Only done on
+      42       * creation: an admin may change it later and the LDAP sync
+           must not undo that.
+      43 +     * The role's module is attached too, so the role shows on 
+         +the user's page.                                               
+      44       */
+      45      public static function assignNewsRole(User $user): void
+      46      {
+     ...
+      48              ? RolesEnum::ROLE_NEWS_CPAS
+      49              : RolesEnum::ROLE_NEWS_VILLE;
+      50 
+      50 -        if (($newsRole = Role::query()->where('name', $role->va
+         -lue)->first()) instanceof Role) {                              
+      51 -            $user->addRole($newsRole);                         
+      51 +        if (! ($newsRole = Role::query()->where('name', $role->
+         +value)->first()) instanceof Role) {                            
+      52 +            return;                                            
+      53          }
+      54 +                                                               
+      55 +        $user->addRole($newsRole);                             
+      56 +                                                               
+      57 +        if ($newsRole->module instanceof Module) {             
+      58 +            $user->addModule($newsRole->module);               
+      59 +        }                                                      
+      60      }
+      61  }
+
+● Update(modules/Security/src/Ldap/UserHandler.php)
+  ⎿  Added 1 line
+       5  namespace AcMarche\Security\Ldap;
+       6 
+       7  use AcMarche\News\Enums\RolesEnum;
+       8 +use AcMarche\Security\Models\Module;                           
+       9  use AcMarche\Security\Models\Role;
+      10  use AcMarche\Security\Repository\LdapRepository;
+      11  use App\Models\User;
+
+● Now the tests: one for assignNewsRole() attaching the module, plus a migration
+  test.
+
+● Update(tests/Feature/Filament/Security/UserDepartmentRolesTest.php)
+  ⎿  Added 10 lines
+      40      'ville' => ['jdoe@ac.marche.be', NewsRolesEnum::ROLE_NEWS_V
+          ILLE],
+      41      'other' => ['jdoe@example.com', NewsRolesEnum::ROLE_NEWS_VI
+          LLE],
+      42  ]);
+      43 +                                                               
+      44 +it('attaches the module of the news role given to a new LDAP us
+         +er', function (): void {                                       
+      45 +    $module = Module::factory()->create();                     
+      46 +    Role::query()->create(['name' => NewsRolesEnum::ROLE_NEWS_V
+         +ILLE->value, 'module_id' => $module->id]);                     
+      47 +    $user = User::factory()->create(['email' => 'jdoe@ac.marche
+         +.be']);                                                        
+      48 +                                                               
+      49 +    UserHandler::assignNewsRole($user);                        
+      50 +                                                               
+      51 +    expect($user->fresh()->modules->pluck('id')->all())->toBe([
+         +$module->id]);                                                 
+      52 +});                                                            
+
+● Update(tests/Feature/Filament/Security/UserDepartmentRolesTest.php)
+  ⎿  Added 2 lines
+       7  use AcMarche\Pst\Enums\RolesEnum as PstRolesEnum;
+       8  use AcMarche\Security\Filament\Resources\Users\Pages\ListUsers;
+       9  use AcMarche\Security\Ldap\UserHandler;
+      10 +use AcMarche\Security\Models\Module;                           
+      11 +use AcMarche\Security\Models\Role;                             
+      12  use App\Models\User;
+      13  use Filament\Facades\Filament;
+      14 
+
+● Write(tests/Feature/NewsModuleForNewsRoleHoldersMigrationTest.php)
+  ⎿  Wrote 33 lines to
+     tests/Feature/NewsModuleForNewsRoleHoldersMigrationTest.php
+       1 <?php
+       2 
+       3 declare(strict_types=1);
+       4 
+       5 use AcMarche\News\Enums\RolesEnum as NewsRolesEnum;
+       6 use AcMarche\Security\Models\Module;
+       7 use AcMarche\Security\Models\Role;
+       8 use App\Models\User;
+       9 
+      10 it('attaches the news module to the news role holders who lack i
+     … +24 lines (~1 KB) (ctrl+o to expand)
+  Ran 1 shell command (ctrl+o to expand)
+
+● The test database already has the news roles, created by the earlier
+  migration. I'll update them in the tests instead of creating new ones.
+
+● Bash(cd /var/www/intranet-laravel; sed -i "s/Role::query()->create(\['name' =>
+      NewsRolesEnum::ROLE_NEWS_VILLE->value, 'module_id' =>
+      \$module->id\]);/Role::query()->…)
+  ⎿  tests/Feature/NewsModuleForNewsRoleHoldersMigrationTest.php:13:    $vi
+     lle = Role::query()->updateOrCreate(['name' => NewsRolesEnum::ROLE_NEW
+     S_VILLE->value], ['module_id' => $newsModule->id]);
+     … +8 lines (ctrl+o to expand)
+  ⎿  Updated tests/Feature/Filament/Security/UserDepartmentRolesTest.php +1
+     -1
+      45 
+      46  it('attaches the module of the news role given to a new LDAP us
+          er', function (): void {
+      47      $module = Module::factory()->create();
+      48 -    Role::query()->create(['name' => NewsRolesEnum::ROLE_NEWS_V
+         -ILLE->value, 'module_id' => $module->id]);                     
+      48 +    Role::query()->updateOrCreate(['name' => NewsRolesEnum::ROL
+         +E_NEWS_VILLE->value], ['module_id' => $module->id]);           
+      49      $user = User::factory()->create(['email' => 'jdoe@ac.marche
+          .be']);
+      50 
+      51      UserHandler::assignNewsRole($user);
+  ⎿  Updated tests/Feature/NewsModuleForNewsRoleHoldersMigrationTest.php +2
+     -2
+      10  it('attaches the news module to the news role holders who lack 
+          it', function (): void {
+      11      $newsModule = Module::factory()->create();
+      12      $otherModule = Module::factory()->create();
+      13 -    $ville = Role::query()->create(['name' => NewsRolesEnum::RO
+         -LE_NEWS_VILLE->value, 'module_id' => $newsModule->id]);        
+      14 -    $cpas = Role::query()->create(['name' => NewsRolesEnum::ROL
+         -E_NEWS_CPAS->value, 'module_id' => $newsModule->id]);          
+      13 +    $ville = Role::query()->updateOrCreate(['name' => NewsRoles
+         +Enum::ROLE_NEWS_VILLE->value], ['module_id' => $newsModule->id]
+         +);                                                             
+      14 +    $cpas = Role::query()->updateOrCreate(['name' => NewsRolesE
+         +num::ROLE_NEWS_CPAS->value], ['module_id' => $newsModule->id]);
+      15      $agent = Role::query()->create(['name' => 'ROLE_AGENT', 'mo
+          dule_id' => $otherModule->id]);
+      16 
+      17      $villeHolder = User::factory()->create();
+
+● Tests pass. Next I'm checking how many rows the migration would insert in your
+  local database. I haven't run it.
+
+  Called laravel-boost (ctrl+o to expand)
+
+● I wrote the migration and fixed assignNewsRole(). The new tests pass, but I
+  haven't run the migration on any database.
+
+  Migration – database/migrations/2026_12_23_110055_attach_news_module_to_news_r
+  ole_holders.php
+  - It finds every user who has ROLE_NEWS_VILLE or ROLE_NEWS_CPAS but isn't
+    attached to that role's module, and attaches it. It uses a single
+    insertOrIgnoreUsing statement, so it never creates duplicates.
+  - It only touches the two news roles. The 2 ROLE_AGENT users and the roles
+    with no module are left alone, because attaching a module also gives access
+    to it.
+  - down() does nothing on purpose. Once the rows are inserted, they can't be
+    told apart from attachments an admin made.
+  - On your local database it would insert 267 rows, one for each affected user.
+    Nobody holds both news roles.
+
+  assignNewsRole() – modules/Security/src/Ldap/UserHandler.php:45
+  - New LDAP users now also get the news role's module, via addModule(), as well
+    as the role. So the role shows on their user page from the start.
+
+  Tests
+  - tests/Feature/NewsModuleForNewsRoleHoldersMigrationTest.php (new): users
+    holding the role but missing the module get it, nothing is duplicated, and
+    holders of other roles aren't touched.
+  - tests/Feature/Filament/Security/UserDepartmentRolesTest.php: one added case
+    that checks a new LDAP user gets the module.
+  - Both files pass: 6 tests. Pint is clean.
+
+  Next steps for you
+  - Run php artisan migrate. After that, /security/users/589 will show
+    Actualités with ROLE_NEWS_CPAS, and you can switch her to ROLE_NEWS_VILLE
+    there.
+  - Run the full suite with php artisan test --compact.
+
+  The public /actualites/{news} page from my first answer still checks nothing.
+  Anyone with a link can read any news, CPAS ones included.
+
+✻ Churned for 1m 26s · done 12:01 PM
+
+❯ Let’s review the permissions for this module:                                 
+  If the user has an @ac address => they can view city news.                    
+  If the user has a @cpas address => they can view CPAS news.                   
+  If the user has the role ROLE_NEWS_VILLE or ROLE_NEWS_CPAS,                   
+  this grants them additional permissions.                                      
+
+● Before changing anything, I'll read the current tests for news visibility and
+  notifications.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Next I'm checking which email domains your users actually have, so the rule
+  matches real addresses.
+
+  Called laravel-boost (ctrl+o to expand)
+
+● Domains split as ac.marche.be (155), cpas.marche.be (93) and marche.be (21),
+  so the 21 @marche.be users will only get these news items through a role. I'm
+  writing the matching code next. · summary
+
+● Bash(cd /var/www/intranet-laravel; python3 - <<'EOF'
+      p='modules/News/src/Enums/DepartmentEnum.php'…)
+  ⎿          return $values;
+         }
+     … +78 lines (ctrl+o to expand)
+  ⎿  Updated modules/News/src/Enums/DepartmentEnum.php +37 -7
+      26      }
+      27 
+      28      /**
+      29 -     * The departments whose news the given user may read, foll
+         -owing the rule                                                 
+      30 -     * NewsNotification uses to pick recipients: COMMON news re
+         -aches everyone,                                                
+      31 -     * other news only the users holding that department's role
+         -. Guests read                                                  
+      32 -     * COMMON and VILLE news, administrators and news admins re
+         -ad everything.                                                 
+      29 +     * The departments whose news the given user may read: COMM
+         +ON news reaches                                                
+      30 +     * everyone, other news the users belonging to that departm
+         +ent, see                                                       
+      31 +     * includes(). NewsNotification picks its recipients the sa
+         +me way. Guests                                                 
+      32 +     * read COMMON and VILLE news, administrators and news admi
+         +ns read everything.                                            
+      33       *
+      34       * @return list<string>
+      35       */
+     ...
+      45 
+      46          $departments = [self::COMMON->value];
+      47          foreach ([self::VILLE, self::CPAS] as $department) {
+      48 -            if ($user->hasRole($department->role()->value)) {  
+      48 +            if ($department->includes($user)) {                
+      49                  $departments[] = $department->value;
+      50              }
+      51          }
+     ...
+      54      }
+      55 
+      56      /**
+      57 -     * The role whose holders read and receive this department'
+         -s news. COMMON                                                 
+      58 -     * news reaches everyone, so it has none.                  
+      57 +     * Whether the user belongs to this department: their email
+         + is on its                                                     
+      58 +     * domain, or they hold its role, which lets a user of the 
+         +other                                                          
+      59 +     * department read its news too.                           
+      60       */
+      61 +    public function includes(User $user): bool                 
+      62 +    {                                                          
+      63 +        $domain = $this->emailDomain();                        
+      64 +        if ($domain !== null && str_ends_with(mb_strtolower((st
+         +ring) $user->email), '@'.$domain)) {                           
+      65 +            return true;                                       
+      66 +        }                                                      
+      67 +                                                               
+      68 +        $role = $this->role();                                 
+      69 +                                                               
+     … +23 lines (ctrl+o to expand)
+
+● Now the notification recipients, so emails follow the same rule.
+
+● Bash(cd /var/www/intranet-laravel; python3 - <<'EOF'
+      p='modules/News/src/Listeners/NewsNotification.php'…)
+  ⎿  24:     * A "common" news reaches every user; otherwise only the users
+      belonging to the
+     48:     * for a common news, otherwise the users belonging to its depa
+     rtment, see
+  ⎿  Updated modules/News/src/Listeners/NewsNotification.php +15 -7
+      22       * Notify the relevant users about a freshly published news
+          .
+      23       *
+      24       * A "common" news reaches every user; otherwise only the u
+          sers belonging to the
+      25 -     * news department are notified. Users who opted in to atta
+         -chments receive the                                            
+      25 +     * news department, by email domain or role, are notified. 
+         +Users who opted in to attachments receive the                  
+      26       * medias directly, others get a notice with a link to the
+          intranet instead.
+      27       */
+      28      public function handle(NewsProcessed $event): void
+     ...
+      44      }
+      45 
+      46      /**
+      47 -     * Resolve the users who should be notified about the given
+         - news.                                                         
+      47 +     * Resolve the users who should be notified about the given
+         + news: everyone                                                
+      48 +     * for a common news, otherwise the users belonging to its 
+         +department, see                                                
+      49 +     * DepartmentEnum::includes().                             
+      50       *
+      51       * @return Collection<int, User>
+      52       */
+      53      private function recipientsFor(News $news): Collection
+      54      {
+      53 -        $role = DepartmentEnum::tryFrom($this->departmentValue(
+         -$news))?->role();                                              
+      55 +        $department = DepartmentEnum::tryFrom($this->department
+         +Value($news));                                                 
+      56 +        $domain = $department?->emailDomain();                 
+      57 +        $role = $department?->role();                          
+      58 
+      59          return User::query()
+      60              ->whereNotNull('email')
+      61              ->when(
+      58 -                $role instanceof RolesEnum,                    
+      59 -                fn (Builder $query): Builder => $query->whereHa
+         -s(                                                             
+      60 -                    'roles',                                   
+      61 -                    fn (Builder $query): Builder => $query->whe
+         -re('name', $role->value),                                      
+      62 +                $domain !== null && $role instanceof RolesEnum,
+      63 +                fn (Builder $query): Builder => $query->where( 
+      64 +                    fn (Builder $query): Builder => $query     
+      65 +                        ->where('email', 'like', '%@'.$domain) 
+      66 +                        ->orWhereHas(                          
+      67 +                            'roles',                           
+      68 +                            fn (Builder $query): Builder => $qu
+         +ery->where('name', $role->value),                              
+      69 +                        ),                                     
+     … +3 lines (ctrl+o to expand)
+
+● Now the tests: visibility by email domain and by role, plus notification
+  recipients.
+
+● Bash(cd /var/www/intranet-laravel; python3 - <<'EOF'
+      p='modules/News/tests/Feature/Policies/NewsPolicyTest.php'…)
+  ⎿  {"tool":"pint","result":"passed"}{"tool":"pest","result":"passed","tes
+     ts":138,"passed":138,"assertions":355,"duration_ms":21227}
+  ⎿  Updated modules/News/tests/Feature/Policies/NewsPolicyTest.php +25
+      32      expect(auth()->user()->can('view', $news))->toBeFalse();
+      33  });
+      34 
+      35 +it('lets a user view the news of the department of their email 
+         +domain only', function (string $email, DepartmentEnum $departme
+         +nt, bool $allowed): void {                                     
+      36 +    auth()->user()->update(['email' => $email]);               
+      37 +    $news = News::factory()->create(['department' => $departmen
+         +t->value]);                                                    
+      38 +    $news->updateQuietly(['user_add' => 'other-user']);        
+      39 +                                                               
+      40 +    expect(auth()->user()->can('view', $news))->toBe($allowed);
+      41 +})->with([                                                     
+      42 +    'ac on ville' => ['jdoe@ac.marche.be', DepartmentEnum::VILL
+         +E, true],                                                      
+      43 +    'ac on cpas' => ['jdoe@ac.marche.be', DepartmentEnum::CPAS,
+         + false],                                                       
+      44 +    'cpas on cpas' => ['jdoe@cpas.marche.be', DepartmentEnum::C
+         +PAS, true],                                                    
+      45 +    'cpas on ville' => ['jdoe@cpas.marche.be', DepartmentEnum::
+         +VILLE, false],                                                 
+      46 +    'other domain on ville' => ['jdoe@marche.be', DepartmentEnu
+         +m::VILLE, false],                                              
+      47 +]);                                                            
+      48 +                                                               
+      49 +it('lets the role of the other department add its news to the e
+         +mail domain ones', function (): void {                         
+      50 +    auth()->user()->update(['email' => 'jdoe@cpas.marche.be']);
+      51 +    auth()->user()->addRole(Role::query()->firstOrCreate(['name
+         +' => RolesEnum::ROLE_NEWS_VILLE->value]));                     
+      52 +    $ville = News::factory()->create(['department' => Departmen
+         +tEnum::VILLE->value]);                                         
+      53 +    $cpas = News::factory()->create(['department' => Department
+         +Enum::CPAS->value]);                                           
+      54 +    News::query()->update(['user_add' => 'other-user']);       
+      55 +                                                               
+      56 +    expect(auth()->user()->can('view', $ville->fresh()))->toBeT
+         +rue()                                                          
+      57 +        ->and(auth()->user()->can('view', $cpas->fresh()))->toB
+         +eTrue();                                                       
+      58 +});                                                            
+      59 +                                                               
+      60  it('lets the author view their own news of another department',
+           function (): void {
+      61      $user = auth()->user();
+      62      $user->addRole(Role::query()->firstOrCreate(['name' => Role
+          sEnum::ROLE_NEWS_CPAS->value]));
+  ⎿  Updated modules/News/tests/Feature/NewsNotificationTest.php +12
+      69      );
+      70  });
+      71 
+      72 +it('sends a department news notification to the users of its em
+         +ail domain and role holders', function (): void {              
+      73 +    $cpasStaff = User::factory()->create(['email' => 'staff@cpa
+         +s.marche.be']);                                                
+      74 +    $villeRoleHolder = User::factory()->withRoles(RolesEnum::RO
+         +LE_NEWS_CPAS->value)->create(['email' => 'holder@ac.marche.be']
+         +);                                                             
+      75 +    $villeStaff = User::factory()->create(['email' => 'staff@ac
+         +.marche.be']);                                                 
+      76 +                                                               
+      77 +    notifyNews(News::factory()->create(['department' => Departm
+         +entEnum::CPAS->value]));                                       
+      78 +                                                               
+      79 +    Mail::assertQueued(NewsEmail::class, fn (NewsEmail $mail): 
+         +bool => $mail->hasTo($cpasStaff->email));                      
+      80 +    Mail::assertQueued(NewsEmail::class, fn (NewsEmail $mail): 
+         +bool => $mail->hasTo($villeRoleHolder->email));                
+      81 +    Mail::assertNotQueued(NewsEmail::class, fn (NewsEmail $mail
+         +): bool => $mail->hasTo($villeStaff->email));                  
+      82 +});                                                            
+      83 +                                                               
+      84  it('attaches the medias for a user who opted in to attachments'
+          , function (): void {
+      85      User::factory()->create([
+      86          'news_attachment' => true,
+
+● All 138 tests pass. One last check against your real data for the user from
+  the start:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● News visibility now follows your rule: a user's email address gives their own
+  department, and the ROLE_NEWS_* roles add the other one. Everything that
+  decides who sees a news now goes through one method, so the panel, the home
+  page, the policy and the emails all agree. The 138 news-related tests pass,
+  including the new cases.
+
+  The rule (DepartmentEnum::includes() in
+  modules/News/src/Enums/DepartmentEnum.php):
+  - An @ac.marche.be address sees Ville news.
+  - An @cpas.marche.be address sees CPAS news.
+  - ROLE_NEWS_VILLE / ROLE_NEWS_CPAS add that department on top of the email
+    one.
+  - Unchanged: everyone sees "Cpas et Ville" news, authors always see their own
+    news, and administrators and ROLE_NEWS_ADMIN see everything.
+
+  Notification emails follow the same rule. A department news now goes to staff
+  with that department's email domain plus the holders of its role
+  (modules/News/src/Listeners/NewsNotification.php). Before, it went only to
+  role holders.
+
+  With your real data: user 589 (hlefebvre, @ac.marche.be) now sees Ville news
+  through her email. She also still sees CPAS news through the ROLE_NEWS_CPAS
+  the old migration gave her. If she shouldn't, remove that role from her once
+  the module migration has run.
+
+  Decisions for you:
+  - 21 users have a plain @marche.be address. The rule matches the exact domain,
+    so they only see department news if they have a role.
+  - The roles given out earlier now mostly duplicate the email rule. About 173
+    users hold ROLE_NEWS_VILLE and 94 hold ROLE_NEWS_CPAS. Some, like hlefebvre,
+    hold the role of the other department, and it keeps giving them extra
+    access. UserHandler::assignNewsRole() still gives every new LDAP user a role
+    on creation. Under your rule that's no longer needed and could be removed,
+    so roles stay reserved for exceptions.
+  - Guests still see Ville news, and /actualites/{news} still shows any news to 
+    anyone. I left both unchanged.
+
+✻ Brewed for 1m 36s · done 12:16 PM
+
+❯ remove assignNewsRole, email covers it now                                    
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● It's called in two places: createUserFromLdap() and
+  SyncUserCommand::addUser(). I'm removing the method, both calls, and the two
+  tests that only covered it.
+
+● Bash(cd /var/www/intranet-laravel; python3 - <<'EOF'
+      import re…)
+  ⎿  7:use AcMarche\Security\Ldap\UserHandler;
+     use LdapRecord\Models\Model;
+     … +38 lines (ctrl+o to expand)
+  ⎿  Updated modules/Security/src/Ldap/UserHandler.php -27
+       4 
+       5  namespace AcMarche\Security\Ldap;
+       6 
+       7 -use AcMarche\News\Enums\RolesEnum;                             
+       8 -use AcMarche\Security\Models\Module;                           
+       9 -use AcMarche\Security\Models\Role;                             
+       7  use AcMarche\Security\Repository\LdapRepository;
+       8  use App\Models\User;
+       9  use Exception;
+     ...
+      27              $dataUser['password'] = Str::password();
+      28 
+      29              $user = User::create($dataUser);
+      33 -            self::assignNewsRole($user);                       
+      30 
+      31              return $user;
+      32          }
+      33          throw new Exception('Utilisateur introuvable dans la LD
+          AP');
+      34      }
+      39 -                                                               
+      40 -    /**                                                        
+      41 -     * Give a newly created user the news role of the departmen
+         -t their email                                                  
+      42 -     * belongs to, so they read and receive its news right away
+         -. Only done on                                                 
+      43 -     * creation: an admin may change it later and the LDAP sync
+         - must not undo that.                                           
+      44 -     * The role's module is attached too, so the role shows on 
+         -the user's page.                                               
+      45 -     */                                                        
+      46 -    public static function assignNewsRole(User $user): void    
+      47 -    {                                                          
+      48 -        $role = str_contains((string) $user->email, 'cpas.march
+         -e')                                                            
+      49 -            ? RolesEnum::ROLE_NEWS_CPAS                        
+      50 -            : RolesEnum::ROLE_NEWS_VILLE;                      
+      51 -                                                               
+      52 -        if (! ($newsRole = Role::query()->where('name', $role->
+         -value)->first()) instanceof Role) {                            
+      53 -            return;                                            
+      54 -        }                                                      
+      55 -                                                               
+      56 -        $user->addRole($newsRole);                             
+      57 -                                                               
+      58 -        if ($newsRole->module instanceof Module) {             
+      59 -            $user->addModule($newsRole->module);               
+      60 -        }                                                      
+     … +2 lines (ctrl+o to expand)
+  ⎿  Updated modules/Security/src/Console/Commands/SyncUserCommand.php -1
+      65          $data['username'] = $username;
+      66          $data['password'] = Str::password();
+      67          $user = User::create($data);
+      68 -        UserHandler::assignNewsRole($user);                    
+      68          // $user->addRole('ROLE_ADMIN');
+      69          $this->info('Add '.$user->first_name.' '.$user->last_na
+          me);
+      70      }
+  ⎿  Updated tests/Feature/Filament/Security/UserDepartmentRolesTest.php
+     -25
+       6  use AcMarche\News\Enums\RolesEnum as NewsRolesEnum;
+       7  use AcMarche\Pst\Enums\RolesEnum as PstRolesEnum;
+       8  use AcMarche\Security\Filament\Resources\Users\Pages\ListUsers;
+       9 -use AcMarche\Security\Ldap\UserHandler;                        
+      10 -use AcMarche\Security\Models\Module;                           
+      11 -use AcMarche\Security\Models\Role;                             
+       9  use App\Models\User;
+      10  use Filament\Facades\Filament;
+      11 
+     ...
+      27          ->assertCanSeeTableRecords([$newsVille, $pstVille])
+      28          ->assertCanNotSeeTableRecords([$cpas]);
+      29  });
+      33 -                                                               
+      34 -it('gives a new LDAP user the news role of the department of th
+         -eir email', function (string $email, NewsRolesEnum $role): void
+         - {                                                             
+      35 -    $user = User::factory()->create(['email' => $email]);      
+      36 -                                                               
+      37 -    UserHandler::assignNewsRole($user);                        
+      38 -                                                               
+      39 -    expect($user->fresh()->roles->pluck('name')->all())->toBe([
+         -$role->value]);                                                
+      40 -})->with([                                                     
+      41 -    'cpas' => ['jdoe@cpas.marche.be', NewsRolesEnum::ROLE_NEWS_
+         -CPAS],                                                         
+      42 -    'ville' => ['jdoe@ac.marche.be', NewsRolesEnum::ROLE_NEWS_V
+         -ILLE],                                                         
+      43 -    'other' => ['jdoe@example.com', NewsRolesEnum::ROLE_NEWS_VI
+         -LLE],                                                          
+      44 -]);                                                            
+      45 -                                                               
+      46 -it('attaches the module of the news role given to a new LDAP us
+         -er', function (): void {                                       
+      47 -    $module = Module::factory()->create();                     
+      48 -    Role::query()->updateOrCreate(['name' => NewsRolesEnum::ROL
+         -E_NEWS_VILLE->value], ['module_id' => $module->id]);           
+      49 -    $user = User::factory()->create(['email' => 'jdoe@ac.marche
+         -.be']);                                                        
+      50 -                                                               
+      51 -    UserHandler::assignNewsRole($user);                        
+      52 -                                                               
+      53 -    expect($user->fresh()->modules->pluck('id')->all())->toBe([
+         -$module->id]);                                                 
+      54 -});                                                            
+
+● Bash(cd /var/www/intranet-laravel; python3 - <<'EOF'
+      p='modules/Security/src/Ldap/UserHandler.php'…)
+  ⎿  1
+     {"tool":"pint","result":"fixed","files":[{"path":"modules\/Security\/s
+     rc\/Console\/Commands\/SyncUserCommand.php","fixers":["unary_operator_
+     … +3 lines (ctrl+o to expand)
+  ⎿  Updated modules/Security/src/Ldap/UserHandler.php +1 -3
+      26              $dataUser['username'] = $username;
+      27              $dataUser['password'] = Str::password();
+      28 
+      29 -            $user = User::create($dataUser);                   
+      30 -                                                               
+      31 -            return $user;                                      
+      29 +            return User::create($dataUser);                    
+      30          }
+      31          throw new Exception('Utilisateur introuvable dans la LD
+          AP');
+      32      }
+  ⎿  Updated modules/Security/src/Console/Commands/SyncUserCommand.php -1
+       4 
+       5  namespace AcMarche\Security\Console\Commands;
+       6 
+       7 -use AcMarche\Security\Ldap\UserHandler;                        
+       7  use AcMarche\Security\Ldap\UserLdap;
+       8  use AcMarche\Security\Repository\LdapRepository;
+       9  use App\Models\User;
+
+● Pint also reformatted parts of SyncUserCommand.php I didn't touch. Checking
+  that diff:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I removed assignNewsRole(). New users created from LDAP no longer get a news
+  role; their email domain decides which department news they see. The 144
+  security and news tests pass.
+
+  What changed:
+  - modules/Security/src/Ldap/UserHandler.php: the method is gone, and
+    createUserFromLdap() just creates the user and returns it.
+  - modules/Security/src/Console/Commands/SyncUserCommand.php: the call in
+    addUser() and its now-unused import are removed. Despite what Pint's report
+    said, the diff shows nothing else in this file changed.
+  - tests/Feature/Filament/Security/UserDepartmentRolesTest.php: I deleted the
+    two tests that only checked assignNewsRole(), since the method no longer
+    exists. The filter test is still there.
+
+  Still to do on your side:
+  - Run php artisan migrate for the Actualités module migration.
+  - The roles already given out are unchanged: 173 users with ROLE_NEWS_VILLE
+    and 94 with ROLE_NEWS_CPAS. Most just duplicate the email rule. Some give a
+    user the other department too, like hlefebvre's ROLE_NEWS_CPAS, and those
+    keep granting that access until removed.
+  - Run the full suite with php artisan test --compact.
+
+  Do you want a migration that removes the news roles that only duplicate the
+  user's email domain (@ac.marche.be with ROLE_NEWS_VILLE, @cpas.marche.be with
+  ROLE_NEWS_CPAS)? Roles for the other department would stay as deliberate
+  exceptions.
+
+✻ Baked for 1m 1s · done 1:00 PM
+
+❯ yes, write the migration to remove redundant news roles                       
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Since the module migration already ran locally, the new one must also detach
+  Actualités when a user loses their last Actualités role. Next I'll pull up the
+  numbers. · summary
+  Called laravel-boost 2 times (ctrl+o to expand)
+
+● 247 redundant roles are being removed: 154 ROLE_NEWS_VILLE on @ac.marche.be
+  and 93 ROLE_NEWS_CPAS on @cpas.marche.be. Writing that change now. · summary
+
+● Bash(cd /var/www/intranet-laravel; php artisan make:migration
+      remove_news_roles_covered_by_email_domain --no-interaction)
+  ⎿   INFO Migration [database/migrations/2026_12_23_120306_remove_news_rol
+     es_covered_by_email_domain.php] created successfully.
+  ⎿  Created database/migrations/2026_12_23_120306_remove_news_roles_covere
+     d_by_email_domain.php +15
+       1 +<?php                                                          
+       2 +                                                               
+       3 +declare(strict_types=1);                                       
+       4 +                                                               
+       5 +use Illuminate\Database\Migrations\Migration;                  
+       6 +use Illuminate\Database\Schema\Blueprint;                      
+       7 +use Illuminate\Support\Facades\Schema;                         
+       8 +                                                               
+       9 +return new class() extends Migration                           
+      10 +{                                                              
+      11 +    public function up(): void                                 
+      12 +    {                                                          
+      13 +        //                                                     
+      14 +    }                                                          
+      15 +};                                                             
+
+● Write(database/migrations/2026_12_23_120306_remove_news_roles_covered_by_email
+       _domain.php)
+  ⎿  Added 78 lines, removed 3 lines
+       3  declare(strict_types=1);
+       4 
+       5  use Illuminate\Database\Migrations\Migration;
+       6 -use Illuminate\Database\Schema\Blueprint;                      
+       7 -use Illuminate\Support\Facades\Schema;                         
+       6 +use Illuminate\Support\Facades\DB;                             
+       7 
+       9 -return new class() extends Migration                           
+       8 +return new class extends Migration                             
+       9  {
+      10 +    /**                                                        
+      11 +     * News role => email domain whose staff already read that 
+         +department's                                                   
+      12 +     * news, see DepartmentEnum::includes(). Spelled out so the
+         + migration keeps                                               
+      13 +     * working if the enum changes later.                      
+      14 +     *                                                         
+      15 +     * @var array<string, string>                              
+      16 +     */                                                        
+      17 +    private const ROLE_DOMAINS = [                             
+      18 +        'ROLE_NEWS_VILLE' => 'ac.marche.be',                   
+      19 +        'ROLE_NEWS_CPAS' => 'cpas.marche.be',                  
+      20 +    ];                                                         
+      21 +                                                               
+      22 +    /**                                                        
+      23 +     * Detach the news roles that only repeat the access the us
+         +er's email                                                     
+      24 +     * domain grants. A role of the other department is kept, a
+         +s is any role                                                  
+      25 +     * held with another domain: those are the deliberate excep
+         +tions.                                                         
+      26 +     *                                                         
+      27 +     * A user left with no role of the role's module loses the 
+         +module too, so                                                 
+      28 +     * the user page does not show an empty module attached by 
+      29 +     * 2026_12_23_110055_attach_news_module_to_news_role_holder
+         +s.                                                             
+      30 +     */                                                        
+      31      public function up(): void
+      32      {
+      33 +        foreach (self::ROLE_DOMAINS as $roleName => $domain) { 
+      34 +            $role = DB::table('roles')->where('name', $roleName
+         +)->first(['id', 'module_id']);                                 
+      35 +            if ($role === null) {                              
+      36 +                continue;                                      
+      37 +            }                                                  
+      38 +                                                               
+      39 +            $userIds = DB::table('role_user')                  
+      40 +                ->join('users', 'users.id', '=', 'role_user.use
+         +r_id')                                                         
+      41 +                ->where('role_user.role_id', $role->id)        
+      42 +                ->whereRaw('LOWER(users.email) LIKE ?', ['%@'.$
+         +domain])                                                       
+      43 +                ->pluck('role_user.user_id')                   
+      44 +                ->all();                                       
+      45 +                                                               
+      46 +            if ($userIds === []) {                             
+      47 +                continue;                                      
+      48 +            }                                                  
+      49 +                                                               
+      50 +            DB::table('role_user')                             
+      51 +                ->where('role_id', $role->id)                  
+      52 +                ->whereIn('user_id', $userIds)                 
+      53 +                ->delete();                                    
+      54 +                                                               
+      55 +            if ($role->module_id !== null) {                   
+      56 +                $this->detachEmptyModule((int) $role->module_id
+         +, $userIds);                                                   
+      57 +            }                                                  
+      58 +        }                                                      
+      59 +    }                                                          
+      60 +                                                               
+      61 +    /**                                                        
+      62 +     * Irreversible: the roles removed here only repeated what 
+         +the email domain                                               
+      63 +     * grants, so they need no restoring.                      
+      64 +     */                                                        
+      65 +    public function down(): void                               
+      66 +    {                                                          
+      67          //
+      68      }
+      69 +                                                               
+      70 +    /**                                                        
+      71 +     * Detach the module from those of the given users who no l
+         +onger hold any                                                 
+      72 +     * of its roles.                                           
+      73 +     *                                                         
+      74 +     * @param  list<int>  $userIds                             
+      75 +     */                                                        
+      76 +    private function detachEmptyModule(int $moduleId, array $us
+         +erIds): void                                                   
+      77 +    {                                                          
+      78 +        $stillHoldingARole = DB::table('role_user')            
+      79 +            ->join('roles', 'roles.id', '=', 'role_user.role_id
+         +')                                                             
+      80 +            ->where('roles.module_id', $moduleId)              
+      81 +            ->whereIn('role_user.user_id', $userIds)           
+      82 +            ->pluck('role_user.user_id')                       
+      83 +            ->all();                                           
+      84 +                                                               
+      85 +        DB::table('module_user')                               
+      86 +            ->where('module_id', $moduleId)                    
+      87 +            ->whereIn('user_id', array_diff($userIds, $stillHol
+         +dingARole))                                                    
+      88 +            ->delete();                                        
+      89 +    }                                                          
+      90  };
+
+● Write(tests/Feature/RemoveNewsRolesCoveredByEmailDomainMigrationTest.php)
+  ⎿  Wrote 51 lines to
+     tests/Feature/RemoveNewsRolesCoveredByEmailDomainMigrationTest.php
+       1 <?php
+       2 
+       3 declare(strict_types=1);
+       4 
+       5 use AcMarche\News\Enums\RolesEnum as NewsRolesEnum;
+       6 use AcMarche\Security\Models\Module;
+       7 use AcMarche\Security\Models\Role;
+       8 use App\Models\User;
+       9 
+      10 function newsUser(string $email, Module $module, Role ...$roles)
+     … +42 lines (~2 KB) (ctrl+o to expand)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I wrote the migration that removes the redundant news roles. Its test passes,
+  but I haven't run the migration: it deletes rows and has no undo, so that's
+  your call.
+
+  Migration – database/migrations/2026_12_23_120306_remove_news_roles_covered_by
+  _email_domain.php
+  - It removes ROLE_NEWS_VILLE from @ac.marche.be users and ROLE_NEWS_CPAS from
+    @cpas.marche.be users, ignoring upper/lower case in the address.
+  - If a user is left with no Actualités role, it also detaches the Actualités
+    module. That module was attached by the migration you've already run
+    locally, and would otherwise show up empty on their page.
+  - down() does nothing, because these roles only repeated what the email domain
+    already gives.
+
+  On your local data:
+  - Removed: 247 roles (154 Ville, 93 CPAS), along with the now-empty Actualités
+    module for those users.
+  - Kept: hlefebvre's ROLE_NEWS_CPAS, ROLE_NEWS_VILLE for the 21 @marche.be
+    users, and every ROLE_NEWS_ADMIN.
+
+  Test – tests/Feature/RemoveNewsRolesCoveredByEmailDomainMigrationTest.php
+  checks:
+  - redundant roles are removed and the empty module is detached;
+  - a cross-department role (like hlefebvre's) stays;
+  - @marche.be users keep their role;
+  - news admins keep ROLE_NEWS_ADMIN and the module;
+  - an upper-case email address is still matched.
+
+  Next:
+  - Run php artisan migrate. After that, the news roles left are the real
+    exceptions.
+  - Run the full suite with php artisan test --compact.
+
+  Nothing is committed yet. Both migrations, the email-domain rule and the
+  assignNewsRole() removal are still uncommitted changes in your working tree.
+
+✻ Brewed for 56s · done 1:03 PM
+
+❯ for user with @marche.be => ville                                             
+
+● Treating @marche.be as a second Ville domain. That means updating the rule,
+  the notification query and the cleanup migration, which hasn't run yet, so the
+  21 @marche.be roles become redundant too.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Bash(cd /var/www/intranet-laravel; python3 - <<'EOF'
+      p='modules/News/src/Enums/DepartmentEnum.php'…)
+  ⎿  11:     * News role => email domains whose staff already read that dep
+     artment's
+     25:     * deliberate exceptions.
+     … +3 lines (ctrl+o to expand)
+  ⎿  Updated modules/News/src/Enums/DepartmentEnum.php +15 -11
+      54      }
+      55 
+      56      /**
+      57 -     * Whether the user belongs to this department: their email
+         - is on its                                                     
+      58 -     * domain, or they hold its role, which lets a user of the 
+         -other                                                          
+      57 +     * Whether the user belongs to this department: their email
+         + is on one of                                                  
+      58 +     * its domains, or they hold its role, which lets a user of
+         + the other                                                     
+      59       * department read its news too.
+      60       */
+      61      public function includes(User $user): bool
+      62      {
+      63 -        $domain = $this->emailDomain();                        
+      64 -        if ($domain !== null && str_ends_with(mb_strtolower((st
+         -ring) $user->email), '@'.$domain)) {                           
+      65 -            return true;                                       
+      63 +        $email = mb_strtolower((string) $user->email);         
+      64 +        foreach ($this->emailDomains() as $domain) {           
+      65 +            if (str_ends_with($email, '@'.$domain)) {          
+      66 +                return true;                                   
+      67 +            }                                                  
+      68          }
+      69 
+      70          $role = $this->role();
+     ...
+      73      }
+      74 
+      75      /**
+      74 -     * The email domain of this department's staff. COMMON news
+         - reaches                                                       
+      76 +     * The email domains of this department's staff. COMMON new
+         +s reaches                                                      
+      77       * everyone, so it has none.
+      78 +     *                                                         
+      79 +     * @return list<string>                                    
+      80       */
+      77 -    public function emailDomain(): ?string                     
+      81 +    public function emailDomains(): array                      
+      82      {
+      83          return match ($this) {
+      80 -            self::COMMON => null,                              
+      81 -            self::CPAS => 'cpas.marche.be',                    
+      82 -            self::VILLE => 'ac.marche.be',                     
+      84 +            self::COMMON => [],                                
+      85 +            self::CPAS => ['cpas.marche.be'],                  
+     … +11 lines (ctrl+o to expand)
+  ⎿  Updated modules/News/src/Listeners/NewsNotification.php +10 -7
+      22       * Notify the relevant users about a freshly published news
+          .
+      23       *
+      24       * A "common" news reaches every user; otherwise only the u
+          sers belonging to the
+      25 -     * news department, by email domain or role, are notified. 
+         -Users who opted in to attachments receive the                  
+      25 +     * news department, by email domains or role, are notified.
+         + Users who opted in to attachments receive the                 
+      26       * medias directly, others get a notice with a link to the
+          intranet instead.
+      27       */
+      28      public function handle(NewsProcessed $event): void
+     ...
+      53      private function recipientsFor(News $news): Collection
+      54      {
+      55          $department = DepartmentEnum::tryFrom($this->department
+          Value($news));
+      56 -        $domain = $department?->emailDomain();                 
+      56          $role = $department?->role();
+      57 
+      58          return User::query()
+      59              ->whereNotNull('email')
+      60              ->when(
+      62 -                $domain !== null && $role instanceof RolesEnum,
+      61 +                $role instanceof RolesEnum,                    
+      62                  fn (Builder $query): Builder => $query->where(
+      64 -                    fn (Builder $query): Builder => $query     
+      65 -                        ->where('email', 'like', '%@'.$domain) 
+      66 -                        ->orWhereHas(                          
+      63 +                    function (Builder $query) use ($department,
+         + $role): void {                                                
+      64 +                        foreach ($department->emailDomains() as
+         + $domain) {                                                    
+      65 +                            $query->orWhere('email', 'like', '%
+         +@'.$domain);                                                   
+      66 +                        }                                      
+      67 +                                                               
+      68 +                        $query->orWhereHas(                    
+      69                              'roles',
+      70                              fn (Builder $query): Builder => $qu
+          ery->where('name', $role->value),
+      69 -                        ),                                     
+      71 +                        );                                     
+      72 +                    },                                         
+      73                  ),
+      74              )
+      75              ->get();
+  ⎿  Updated database/migrations/2026_12_23_120306_remove_news_roles_covere
+     d_by_email_domain.php +12 -8
+       8  return new class extends Migration
+       9  {
+      10      /**
+      11 -     * News role => email domain whose staff already read that 
+         -department's                                                   
+      11 +     * News role => email domains whose staff already read that
+         + department's                                                  
+      12       * news, see DepartmentEnum::includes(). Spelled out so the
+           migration keeps
+      13       * working if the enum changes later.
+      14       *
+      15 -     * @var array<string, string>                              
+      15 +     * @var array<string, list<string>>                        
+      16       */
+      17      private const ROLE_DOMAINS = [
+      18 -        'ROLE_NEWS_VILLE' => 'ac.marche.be',                   
+      19 -        'ROLE_NEWS_CPAS' => 'cpas.marche.be',                  
+      18 +        'ROLE_NEWS_VILLE' => ['ac.marche.be', 'marche.be'],    
+      19 +        'ROLE_NEWS_CPAS' => ['cpas.marche.be'],                
+      20      ];
+      21 
+      22      /**
+      23       * Detach the news roles that only repeat the access the us
+          er's email
+      24 -     * domain grants. A role of the other department is kept, a
+         -s is any role                                                  
+      25 -     * held with another domain: those are the deliberate excep
+         -tions.                                                         
+      24 +     * domain grants. A role of the other department is kept: t
+         +hose are the                                                   
+      25 +     * deliberate exceptions.                                  
+      26       *
+      27       * A user left with no role of the role's module loses the 
+          module too, so
+      28       * the user page does not show an empty module attached by
+     ...
+      30       */
+      31      public function up(): void
+      32      {
+      33 -        foreach (self::ROLE_DOMAINS as $roleName => $domain) { 
+      33 +        foreach (self::ROLE_DOMAINS as $roleName => $domains) {
+      34              $role = DB::table('roles')->where('name', $roleName
+          )->first(['id', 'module_id']);
+      35              if ($role === null) {
+      36                  continue;
+     ...
+      39              $userIds = DB::table('role_user')
+      40                  ->join('users', 'users.id', '=', 'role_user.use
+          r_id')
+      41                  ->where('role_user.role_id', $role->id)
+      42 -                ->whereRaw('LOWER(users.email) LIKE ?', ['%@'.$
+         -domain])                                                       
+      42 +                ->where(function ($query) use ($domains): void 
+         +{                                                              
+     … +7 lines (ctrl+o to expand)
+
+● Now updating the tests: @marche.be should see Ville news and receive Ville
+  notifications, and the migration should remove its redundant role.
+
+● Bash(cd /var/www/intranet-laravel; python3 - <<'EOF'
+      p='modules/News/tests/Feature/Policies/NewsPolicyTest.php'…)
+  ⎿  {"tool":"pint","result":"passed"}{"tool":"pest","result":"failed","tes
+     ts":150,"passed":149,"assertions":413,"duration_ms":23038,"failed":1,"
+     failures":[{"test":"P\\Modules\\News\\tests\\Feature\\Policies\\NewsPo
+     … +4 lines (ctrl+o to expand)
+  ⎿  Updated modules/News/tests/Feature/Policies/NewsPolicyTest.php +3 -1
+      43      'ac on cpas' => ['jdoe@ac.marche.be', DepartmentEnum::CPAS,
+           false],
+      44      'cpas on cpas' => ['jdoe@cpas.marche.be', DepartmentEnum::C
+          PAS, true],
+      45      'cpas on ville' => ['jdoe@cpas.marche.be', DepartmentEnum::
+          VILLE, false],
+      46 -    'other domain on ville' => ['jdoe@marche.be', DepartmentEnu
+         -m::VILLE, false],                                              
+      46 +    'marche on ville' => ['jdoe@marche.be', DepartmentEnum::VIL
+         +LE, true],                                                     
+      47 +    'marche on cpas' => ['jdoe@marche.be', DepartmentEnum::CPAS
+         +, false],                                                      
+      48 +    'other domain on ville' => ['jdoe@example.com', DepartmentE
+         +num::VILLE, false],                                            
+      49  ]);
+      50 
+      51  it('lets the role of the other department add its news to the e
+          mail domain ones', function (): void {
+  ⎿  Updated modules/News/tests/Feature/NewsNotificationTest.php +12
+      81      Mail::assertNotQueued(NewsEmail::class, fn (NewsEmail $mail
+          ): bool => $mail->hasTo($villeStaff->email));
+      82  });
+      83 
+      84 +it('sends a ville news notification to the users of both ville 
+         +email domains', function (): void {                            
+      85 +    $acStaff = User::factory()->create(['email' => 'staff@ac.ma
+         +rche.be']);                                                    
+      86 +    $marcheStaff = User::factory()->create(['email' => 'staff@m
+         +arche.be']);                                                   
+      87 +    $cpasStaff = User::factory()->create(['email' => 'staff@cpa
+         +s.marche.be']);                                                
+      88 +                                                               
+      89 +    notifyNews(News::factory()->create(['department' => Departm
+         +entEnum::VILLE->value]));                                      
+      90 +                                                               
+      91 +    Mail::assertQueued(NewsEmail::class, fn (NewsEmail $mail): 
+         +bool => $mail->hasTo($acStaff->email));                        
+      92 +    Mail::assertQueued(NewsEmail::class, fn (NewsEmail $mail): 
+         +bool => $mail->hasTo($marcheStaff->email));                    
+      93 +    Mail::assertNotQueued(NewsEmail::class, fn (NewsEmail $mail
+         +): bool => $mail->hasTo($cpasStaff->email));                   
+      94 +});                                                            
+      95 +                                                               
+      96  it('attaches the medias for a user who opted in to attachments'
+          , function (): void {
+      97      User::factory()->create([
+      98          'news_attachment' => true,
+  ⎿  Updated
+     tests/Feature/RemoveNewsRolesCoveredByEmailDomainMigrationTest.php +4
+     -1
+      33      $villeStaff = newsUser('Staff@AC.marche.be', $module, $vill
+          e);
+      34      $cpasStaff = newsUser('staff@cpas.marche.be', $module, $cpa
+          s);
+      35      $crossDepartment = newsUser('cross@ac.marche.be', $module,
+          $ville, $cpas);
+      36 -    $otherDomain = newsUser('other@marche.be', $module, $ville)
+         -;                                                              
+      36 +    $marcheStaff = newsUser('staff@marche.be', $module, $ville)
+         +;                                                              
+      37 +    $otherDomain = newsUser('other@example.com', $module, $vill
+         +e);                                                            
+      38      $newsAdmin = newsUser('admin@ac.marche.be', $module, $ville
+          , $admin);
+      39 
+      40      (require base_path('database/migrations/2026_12_23_120306_r
+          emove_news_roles_covered_by_email_domain.php'))->up();
+     ...
+      43          ->and($villeStaff->modules()->exists())->toBeFalse()
+      44          ->and(newsRoleNamesOf($cpasStaff))->toBe([])
+      45          ->and($cpasStaff->modules()->exists())->toBeFalse()
+      46 +        ->and(newsRoleNamesOf($marcheStaff))->toBe([])         
+      47 +        ->and($marcheStaff->modules()->exists())->toBeFalse()  
+      48          ->and(newsRoleNamesOf($crossDepartment))->toBe([NewsRol
+          esEnum::ROLE_NEWS_CPAS->value])
+      49          ->and($crossDepartment->modules()->exists())->toBeTrue(
+          )
+      50          ->and(newsRoleNamesOf($otherDomain))->toBe([NewsRolesEn
+          um::ROLE_NEWS_VILLE->value])
+
+● One existing test now fails: a user with only ROLE_NEWS_CPAS can suddenly see
+  Ville news. I'll check what email the test's logged-in user has.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● The test user's email defaults to a @marche.be address, which now counts as
+  Ville staff, so I'm switching that user to a neutral email since the test only
+  needs a role. · summary
+
+● Update(modules/News/tests/Feature/Policies/NewsPolicyTest.php)
+  ⎿  Added 1 line
+      25  })->with([DepartmentEnum::COMMON, DepartmentEnum::CPAS]);
+      26 
+      27  it('denies a user to view news of another department', function
+           (): void {
+      28 +    auth()->user()->update(['email' => 'jdoe@example.com']);   
+      29      auth()->user()->addRole(Role::query()->firstOrCreate(['name
+          ' => RolesEnum::ROLE_NEWS_CPAS->value]));
+      30      $news = News::factory()->create(['department' => Department
+          Enum::VILLE->value]);
+      31      $news->updateQuietly(['user_add' => 'other-user']);
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Users with an @marche.be address now count as Ville staff: they see Ville news
+  and receive Ville notification emails, the same as @ac.marche.be users. The
+  150 news and security tests pass.
+
+  Code
+  - DepartmentEnum::emailDomains() replaces emailDomain() and returns a list.
+    Ville is ac.marche.be and marche.be, CPAS is cpas.marche.be. The match is on
+    what comes after the @, so x@cpas.marche.be is never taken for @marche.be.
+  - NewsNotification sends Ville news to both Ville domains, plus the people
+    with the Ville role.
+  - The cleanup migration (not run yet) now also removes ROLE_NEWS_VILLE from
+    @marche.be users.
+
+  Tests
+  - The policy test now checks that @marche.be sees Ville news but not CPAS
+    news.
+  - New notification test: Ville news goes to @ac and @marche addresses, not
+    @cpas.
+  - The migration test now expects @marche.be users to lose ROLE_NEWS_VILLE and
+    the empty module.
+  - I changed one existing test, "denies a user to view news of another
+    department". The default test user's email
+    (config('app.default_user.email')) is on @marche.be, so that user now sees
+    Ville news by email. I gave it an @example.com address so the test still
+    checks a user with only a role.
+
+  On your local data, once you run php artisan migrate:
+  - 268 roles are removed: 154 + 21 ROLE_NEWS_VILLE and 93 ROLE_NEWS_CPAS.
+  - The only news role left outside ROLE_NEWS_ADMIN is hlefebvre's
+    ROLE_NEWS_CPAS.
+
+  Then run the full suite with php artisan test --compact. Nothing is committed
+  yet.
+
+✻ Cogitated for 1m 42s · done 1:06 PM

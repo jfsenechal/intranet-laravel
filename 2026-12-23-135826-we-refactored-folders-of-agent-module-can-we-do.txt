@@ -1,0 +1,772 @@
+ ▐▛███▛█   Claude Code v2.1.357
+▝▜██████▀  Opus 5.6 with medium effort · Claude Pro
+ ▝▝   ▝▝   /var/www/intranet-laravel
+
+  ✉ You've got mail · a letter from the Claude Code team · /letter to open
+
+❯ we refactored folders of agent module, can we do the same with email shared,  
+  members are store in ldap                                                     
+
+  Ran 9 shell commands · 1 failed (ctrl+o to expand)
+
+● The mailboxes come from LdapRepository::listsAsOptions(). I'll check how that
+  reads them and what the directory really holds, since here members seem to be
+  addresses in proxyAddresses, not DNs.
+
+  Ran 4 shell commands (ctrl+o to expand)
+
+● The data shows 177 lists with no member values and 756 proxyAddresses values,
+  665 of which match an account's mail, so membership has to match on address
+  rather than DN. Next I'll check the unmatched ones and the remaining files. 
+  · summary
+
+  Ran 5 shell commands (ctrl+o to expand)
+
+● Skill(filament-development)
+  ⎿  Loaded skill
+
+● Skill(testing-best-practices)
+  ⎿  Loaded skill
+
+● The 81 unmatched members are mostly external addresses plus a few former
+  accounts, with four in Name <address> form and 10 nested lists. I'm running a
+  few checks before writing. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Production profiles.id is a signed int, so a plain foreignId() would break
+  there. Of the 199 hand-ticked mailboxes, 63 match AD, 79 become suggestions
+  and 57 point to lists that no longer exist; I'm moving the logic shared with
+  folders into common classes next. · summary
+
+● Bash(cd /var/www/intranet-laravel/modules/Agent
+      git mv src/Ldap/FolderSyncResult.php src/Ldap/DirectorySyncResult.php…)
+  ⎿  {"tool":"pint","result":"fixed","files":[{"path":"modules\/Agent\/src\
+     /Filament\/Resources\/SharedMailboxes\/Pages\/ViewSharedMailbox.php","
+     fixers":["ordered_imports"]}]}{"tool":"pest","result":"passed","tests"
+     … +23 lines (ctrl+o to expand)
+  ⎿  Deleted modules/Agent/src/Ldap/FolderSyncResult.php -44
+       1 -<?php                                                          
+       2 -                                                               
+       3 -declare(strict_types=1);                                       
+       4 -                                                               
+       5 -namespace AcMarche\Agent\Ldap;                                 
+       6 -                                                               
+       7 -/**                                                            
+       8 - * Outcome of one run of FolderSynchronizer. A failed run carri
+         -es the reason and changed nothing.                             
+       9 - */                                                            
+      10 -final readonly class FolderSyncResult                          
+      11 -{                                                              
+      12 -    public function __construct(                               
+      13 -        public int $created = 0,                               
+      14 -        public int $updated = 0,                               
+      15 -        public int $deleted = 0,                               
+      16 -        public int $profilesChanged = 0,                       
+      17 -        public ?string $error = null,                          
+      18 -    ) {}                                                       
+      19 -                                                               
+      20 -    public static function failed(string $error): self         
+      21 -    {                                                          
+      22 -        return new self(error: $error);                        
+      23 -    }                                                          
+      24 -                                                               
+      25 -    public function succeeded(): bool                          
+      26 -    {                                                          
+      27 -        return $this->error === null;                          
+      28 -    }                                                          
+      29 -                                                               
+      30 -    /**                                                        
+      31 -     * @return list<string>                                    
+      32 -     */                                                        
+      33 -    public function summary(): array                           
+      34 -    {                                                          
+      35 -        if (! $this->succeeded()) {                            
+      36 -            return [(string) $this->error];                    
+      37 -        }                                                      
+      38 -                                                               
+      39 -        return [                                               
+      40 -            $this->created.' created, '.$this->updated.' update
+         -d, '.$this->deleted.' deleted.',                               
+     … +4 lines (ctrl+o to expand)
+  ⎿  Created modules/Agent/src/Ldap/DirectorySyncResult.php +45
+       1 +<?php                                                          
+       2 +                                                               
+       3 +declare(strict_types=1);                                       
+       4 +                                                               
+       5 +namespace AcMarche\Agent\Ldap;                                 
+       6 +                                                               
+       7 +/**                                                            
+       8 + * Outcome of one run of FolderSynchronizer or MailboxSynchroni
+         +zer. A failed run carries the reason and changed nothing.      
+       9 + */                                                            
+      10 +final readonly class DirectorySyncResult                       
+      11 +{                                                              
+      12 +    public function __construct(                               
+      13 +        public int $created = 0,                               
+      14 +        public int $updated = 0,                               
+      15 +        public int $deleted = 0,                               
+      16 +        public int $profilesChanged = 0,                       
+      17 +        public string $linked = 'folders',                     
+      18 +        public ?string $error = null,                          
+      19 +    ) {}                                                       
+      20 +                                                               
+      21 +    public static function failed(string $error): self         
+      22 +    {                                                          
+      23 +        return new self(error: $error);                        
+      24 +    }                                                          
+      25 +                                                               
+      26 +    public function succeeded(): bool                          
+      27 +    {                                                          
+      28 +        return $this->error === null;                          
+      29 +    }                                                          
+      30 +                                                               
+      31 +    /**                                                        
+      32 +     * @return list<string>                                    
+      33 +     */                                                        
+      34 +    public function summary(): array                           
+      35 +    {                                                          
+      36 +        if (! $this->succeeded()) {                            
+      37 +            return [(string) $this->error];                    
+      38 +        }                                                      
+      39 +                                                               
+      40 +        return [                                               
+     … +5 lines (ctrl+o to expand)
+  ⎿  Created modules/Agent/database/migrations/2026_12_23_140000_create_sha
+     red_mailboxes_tables.php +81
+       1 +<?php                                                          
+       2 +                                                               
+       3 +declare(strict_types=1);                                       
+       4 +                                                               
+       5 +use Illuminate\Database\Migrations\Migration;                  
+       6 +use Illuminate\Database\Schema\Blueprint;                      
+       7 +use Illuminate\Support\Facades\DB;                             
+       8 +use Illuminate\Support\Facades\Schema;                         
+       9 +                                                               
+      10 +/**                                                            
+      11 + * Shared mailboxes now mirror the mail lists of Active Directo
+         +ry (see agent:sync-mailboxes).                                 
+      12 + *                                                             
+      13 + * The addresses ticked by hand in profiles.emails are carried 
+         +over as suggestions, on                                        
+      14 + * mailboxes without ldap_guid. The first sync links these mail
+         +boxes to their list, turns the                                 
+      15 + * suggestions the account already has into regular links, and 
+         +deletes the mailboxes without                                  
+      16 + * list. profiles.emails is no longer read, but kept as it was.
+      17 + */                                                            
+      18 +return new class extends Migration                             
+      19 +{                                                              
+      20 +    protected $connection = 'maria-agent';                     
+      21 +                                                               
+      22 +    public function up(): void                                 
+      23 +    {                                                          
+      24 +        Schema::connection('maria-agent')->create('shared_mailb
+         +oxes', function (Blueprint $table): void {                     
+      25 +            $table->id();                                      
+      26 +            $table->string('ldap_guid', 36)->nullable()->unique
+         +();                                                            
+      27 +            $table->string('email')->index();                  
+      28 +            $table->string('name')->nullable();                
+      29 +            $table->text('description')->nullable();           
+      30 +            $table->timestamps();                              
+      31 +        });                                                    
+      32 +                                                               
+      33 +        // The legacy profiles table of production has a signed
+         + int key, a fresh one a bigint.                                
+      34 +        $hasLegacyKey = Schema::connection('maria-agent')->getC
+         +olumnType('profiles', 'id') === 'int';                         
+      35 +                                                               
+      36 +        Schema::connection('maria-agent')->create('profile_shar
+         +ed_mailbox', function (Blueprint $table) use ($hasLegacyKey): v
+         +oid {                                                          
+      37 +            $hasLegacyKey ? $table->integer('profile_id') : $ta
+         +ble->unsignedBigInteger('profile_id');                         
+      38 +            $table->foreign('profile_id')->references('id')->on
+         +('profiles')->cascadeOnDelete();                               
+      39 +            $table->foreignId('shared_mailbox_id')->constrained
+         +('shared_mailboxes')->cascadeOnDelete();                       
+      40 +            $table->boolean('suggestion')->default(false);     
+     … +41 lines (ctrl+o to expand)
+  ⎿  Created modules/Agent/src/Models/SharedMailbox.php +41
+       1 +<?php                                                          
+       2 +                                                               
+       3 +declare(strict_types=1);                                       
+       4 +                                                               
+       5 +namespace AcMarche\Agent\Models;                               
+       6 +                                                               
+       7 +use Illuminate\Database\Eloquent\Attributes\Connection;        
+       8 +use Illuminate\Database\Eloquent\Attributes\Fillable;          
+       9 +use Illuminate\Database\Eloquent\Model;                        
+      10 +use Illuminate\Database\Eloquent\Relations\BelongsToMany;      
+      11 +                                                               
+      12 +/**                                                            
+      13 + * A mail list of Active Directory, see agent:sync-mailboxes.  
+      14 + *                                                             
+      15 + * @property int $id                                           
+      16 + * @property string|null $ldap_guid                            
+      17 + * @property string $email                                     
+      18 + * @property string|null $name                                 
+      19 + * @property string|null $description                          
+      20 + * @property \Carbon\CarbonImmutable|null $created_at          
+      21 + * @property \Carbon\CarbonImmutable|null $updated_at          
+      22 + * @property-read \Illuminate\Database\Eloquent\Collection<int,
+         + Profile> $profiles                                            
+      23 + */                                                            
+      24 +#[Connection('maria-agent')]                                   
+      25 +#[Fillable([                                                   
+      26 +    'ldap_guid',                                               
+      27 +    'email',                                                   
+      28 +    'name',                                                    
+      29 +    'description',                                             
+      30 +])]                                                            
+      31 +final class SharedMailbox extends Model                        
+      32 +{                                                              
+      33 +    /**                                                        
+      34 +     * @return BelongsToMany<Profile>                          
+      35 +     */                                                        
+      36 +    public function profiles(): BelongsToMany                  
+      37 +    {                                                          
+      38 +        return $this->belongsToMany(Profile::class, 'profile_sh
+         +ared_mailbox')                                                 
+      39 +            ->withPivot('suggestion');                         
+      40 +    }                                                          
+     … +1 line (ctrl+o to expand)
+  ⎿  Created modules/Agent/src/Ldap/GroupMembership.php +60
+       1 +<?php                                                          
+       2 +                                                               
+       3 +declare(strict_types=1);                                       
+       4 +                                                               
+       5 +namespace AcMarche\Agent\Ldap;                                 
+       6 +                                                               
+       7 +/**                                                            
+       8 + * Resolves who is in the synced groups of the directory. Group
+         +s and members are identified by                                
+       9 + * the same kind of key: the DN for the shared folders, the mai
+         +l address for the mailboxes.                                   
+      10 + */                                                            
+      11 +final class GroupMembership                                    
+      12 +{                                                              
+      13 +    /**                                                        
+      14 +     * Member => ids of the groups it reaches. A member of a gr
+         +oup that is itself a member of                                 
+      15 +     * another synced group reaches both. A nested group that i
+         +s not synced is not followed.                                  
+      16 +     *                                                         
+      17 +     * @param  array<string, int|null>  $idsByGroup            
+      18 +     * @param  array<string, list<string>>  $membersByGroup    
+      19 +     * @return array<string, list<int>>                        
+      20 +     */                                                        
+      21 +    public static function idsByMember(array $idsByGroup, array
+         + $membersByGroup): array                                       
+      22 +    {                                                          
+      23 +        $idsByMember = [];                                     
+      24 +                                                               
+      25 +        foreach ($idsByGroup as $group => $id) {               
+      26 +            if ($id === null) {                                
+      27 +                continue;                                      
+      28 +            }                                                  
+      29 +                                                               
+      30 +            foreach (self::expandMembers($group, $membersByGrou
+         +p, []) as $member) {                                           
+      31 +                $idsByMember[$member][] = $id;                 
+      32 +            }                                                  
+      33 +        }                                                      
+      34 +                                                               
+      35 +        return $idsByMember;                                   
+      36 +    }                                                          
+      37 +                                                               
+      38 +    /**                                                        
+      39 +     * The members of a group that are not synced groups themse
+         +lves, nested groups expanded.                                  
+      40 +     *                                                         
+     … +20 lines (ctrl+o to expand)
+  ⎿  … +24 files changed
+     modules/Agent/src/Ldap/ProfileLinkSynchronizer.php
+     modules/Agent/src/Ldap/MailboxSynchronizer.php
+     modules/Agent/src/Ldap/FolderSynchronizer.php
+     +21 more
+  ⎿  (timeout 10m)
+
+● All 155 Agent tests pass. Last checks, run in parallel: the Security and
+  folder tests, what MariaDB reports for the key type (SQLite can't show this),
+  and a read through the refactored folder sync.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Shared mailboxes now work like folders: they are copied from Active Directory
+  (AD), and each profile gets the lists its account belongs to. The Agent (155)
+  and EmailManagement (167) tests pass. I haven't run the migration, run the
+  sync on real data or committed anything.
+
+  Difference from folders: the mail lists have no member entries in AD. Members
+  are email addresses in proxyAddresses, so I match them with the mail of the
+  profile's account. Lists nested in other lists are followed, and entries like
+  Name <address> are handled.
+
+  What you get
+  - Sync: agent:sync-mailboxes has a --dry-run option and is scheduled daily. It
+    changes nothing if AD returns no lists or no accounts.
+  - Mailbox pages: "Mailboxes partagées" is a read-only list and view page, with
+    a "Synchroniser" button. The view page only shows members who have a
+    profile, not outside addresses such as gmail.
+  - Profile form: the mailbox checkboxes are now suggestions to add in AD, as
+    for folders. They become real links once AD has them.
+  - Profile page and PDFs: the profile page and the résumé show AD mailboxes and
+    suggestions separately. The welcome letter lists only the AD ones.
+  - Shared code: folders and mailboxes now use the same membership and
+    profile-linking code, so I also changed FolderSynchronizer.
+
+  Existing data: the 199 mailboxes ticked by hand are imported as suggestions,
+  then sorted by the first sync:
+
+  ┌──────────────────────────────────────────┬───────────────────────────────┐
+  │          Hand-ticked mailboxes           │     After the first sync      │
+  ├──────────────────────────────────────────┼───────────────────────────────┤
+  │ 63 match AD                              │ become real links             │
+  ├──────────────────────────────────────────┼───────────────────────────────┤
+  │ 79 exist, but the account isn't a member │ stay as suggestions to review │
+  ├──────────────────────────────────────────┼───────────────────────────────┤
+  │ 57 lists no longer exist                 │ disappear from the profile    │
+  └──────────────────────────────────────────┴───────────────────────────────┘
+
+  The old profiles.emails column is no longer used, but I kept it, so nothing is
+  lost.
+
+  I replaced three tests for the old checkboxes, including the two that kept
+  deleted mailboxes selectable, because that behaviour is gone.
+
+  To deploy: run these one after the other, because everything shows as a
+  suggestion until the first sync. news_roles_covered_by_email_domain, a News
+  migration that removes roles, is also pending, so a plain migrate would run it
+  too. This runs only the new one:
+
+  php artisan migrate --path=modules/Agent/database/migrations/2026_12_23_140000
+  _create_shared_mailboxes_tables.php
+  php artisan agent:sync-mailboxes --dry-run
+  php artisan agent:sync-mailboxes
+
+✻ Worked for 6m 5s · done 1:49 PM
+
+❯ run the migration and the dry-run                                             
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The migration and dry-run succeeded. I'm now checking whether some of the 20
+  addresses slated for deletion, such as info@, population@ and urbanisme@, are
+  still in use as something other than a list. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I was wrong about this: 19 of the 20 still exist, in OU=SERVICES. My first
+  check only counted entries of class group, so it found none there. I need to
+  see how those entries store their members.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The migration ran and the dry-run succeeded, but don't run the real sync yet:
+  I got something wrong. I said 57 of the hand-ticked mailboxes pointed to lists
+  that no longer exist. In fact, 56 of them point to service mailboxes that
+  still exist, such as info@, population@, urbanisme@ and home.libert@. Only
+  copieur@marche.be (1 link) is really gone.
+
+  My first check only looked for groups. These 38 service mailboxes are ordinary
+  user accounts in OU=SERVICES, so it missed them. The sync only reads
+  OU=LISTS, so it would delete 19 of them along with those 56 links.
+
+  Dry-run result (nothing written)
+
+  ┌───────────────────────────────────────┬───────────────┐
+  │                                       │               │
+  ├───────────────────────────────────────┼───────────────┤
+  │ Mailboxes created / updated / deleted │ 124 / 53 / 20 │
+  ├───────────────────────────────────────┼───────────────┤
+  │ Profiles changed                      │ 156           │
+  ├───────────────────────────────────────┼───────────────┤
+  │ Hand-ticked links confirmed by AD     │ 64            │
+  ├───────────────────────────────────────┼───────────────┤
+  │ Links added from AD                   │ at least 295  │
+  └───────────────────────────────────────┴───────────────┘
+
+  The last figure and the profile count will be higher in a real run, because
+  the dry-run can't count links to the 124 mailboxes it hasn't created yet.
+
+  The problem: I found no agent addresses or accounts stored on the service
+  mailboxes in AD. Who uses them seems to be recorded only in your hand-ticked
+  data, so a sync can't rebuild it.
+
+  What I suggest: sync the 38 service mailboxes too, so they stay up to date and
+  can be ticked, but let agent admins manage who has access by hand. They would
+  show as "Géré manuellement" instead of staying suggestions forever. Lists
+  would keep working as they do now.
+
+  The sync is also scheduled daily, so if the scheduler runs on this machine, it
+  could delete those links tonight. They could be restored from
+  profiles.emails, which is untouched, but it's better to fix this first or
+  comment out the agent:sync-mailboxes line in routes/console.php.
+
+  Should I change the sync to include the service mailboxes, with access managed
+  by hand?
+
+✻ Churned for 41s · done 1:54 PM
+
+❯ yes, include the service mailboxes with access managed by hand                
+
+● Hand-entered links are already kept by the sync (suggestion = true), so
+  service mailboxes can use that same flag without risk of the sync removing
+  them. I'll mark the mailboxes as service ones and split the form and displays
+  accordingly.
+
+● Bash(cd /var/www/intranet-laravel/modules/Agent
+      cat > database/migrations/2026_12_23_150000_add_is_service_to_shared_mailb
+      oxes_table.php <<'E'…)
+  ⎿  {"tool":"pint","result":"passed"}[1]   Exit 1                  php art
+     isan test --compact modules/Agent/tests/Feature/Console > $S/a.log 2>&
+     1
+     … +53 lines (ctrl+o to expand)
+  ⎿  Created modules/Agent/database/migrations/2026_12_23_150000_add_is_ser
+     vice_to_shared_mailboxes_table.php +30
+       1 +<?php                                                          
+       2 +                                                               
+       3 +declare(strict_types=1);                                       
+       4 +                                                               
+       5 +use Illuminate\Database\Migrations\Migration;                  
+       6 +use Illuminate\Database\Schema\Blueprint;                      
+       7 +use Illuminate\Support\Facades\Schema;                         
+       8 +                                                               
+       9 +/**                                                            
+      10 + * The service mailboxes (OU=SERVICES) are accounts, not lists:
+         + Active Directory does not know                                
+      11 + * who uses them, so their links to the profiles are managed by
+         + hand.                                                         
+      12 + */                                                            
+      13 +return new class extends Migration                             
+      14 +{                                                              
+      15 +    protected $connection = 'maria-agent';                     
+      16 +                                                               
+      17 +    public function up(): void                                 
+      18 +    {                                                          
+      19 +        Schema::connection('maria-agent')->table('shared_mailbo
+         +xes', function (Blueprint $table): void {                      
+      20 +            $table->boolean('is_service')->default(false);     
+      21 +        });                                                    
+      22 +    }                                                          
+      23 +                                                               
+      24 +    public function down(): void                               
+      25 +    {                                                          
+      26 +        Schema::connection('maria-agent')->table('shared_mailbo
+         +xes', function (Blueprint $table): void {                      
+      27 +            $table->dropColumn('is_service');                  
+      28 +        });                                                    
+      29 +    }                                                          
+      30 +};                                                             
+  ⎿  Updated modules/Agent/database/migrations/2026_12_23_140000_create_sha
+     red_mailboxes_tables.php +3 -3
+      11   * Shared mailboxes now mirror the mail lists of Active Directo
+          ry (see agent:sync-mailboxes).
+      12   *
+      13   * The addresses ticked by hand in profiles.emails are carried
+          over as suggestions, on
+      14 - * mailboxes without ldap_guid. The first sync links these mail
+         -boxes to their list, turns the                                 
+      15 - * suggestions the account already has into regular links, and 
+         -deletes the mailboxes without                                  
+      16 - * list. profiles.emails is no longer read, but kept as it was.
+      14 + * mailboxes without ldap_guid. The first sync links these mail
+         +boxes to their directory entry,                                
+      15 + * turns the suggestions the account already has into regular l
+         +inks, and deletes the mailboxes                                
+      16 + * gone from the directory. profiles.emails is no longer read, 
+         +but kept as it was.                                            
+      17   */
+      18  return new class extends Migration
+      19  {
+  ⎿  Updated modules/Agent/src/Models/SharedMailbox.php +23 -1
+      10  use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+      11 
+      12  /**
+      13 - * A mail list of Active Directory, see agent:sync-mailboxes.  
+      13 + * A mail list of Active Directory, whose members are synced, o
+         +r a service mailbox                                            
+      14 + * (is_service), whose members are managed by hand. See agent:s
+         +ync-mailboxes.                                                 
+      15   *
+      16   * @property int $id
+      17   * @property string|null $ldap_guid
+      18   * @property string $email
+      19   * @property string|null $name
+      20   * @property string|null $description
+      21 + * @property bool $is_service                                  
+      22   * @property \Carbon\CarbonImmutable|null $created_at
+      23   * @property \Carbon\CarbonImmutable|null $updated_at
+      24   * @property-read \Illuminate\Database\Eloquent\Collection<int,
+           Profile> $profiles
+     ...
+      29      'email',
+      30      'name',
+      31      'description',
+      32 +    'is_service',                                              
+      33  ])]
+      34  final class SharedMailbox extends Model
+      35  {
+     ...
+      41          return $this->belongsToMany(Profile::class, 'profile_sh
+          ared_mailbox')
+      42              ->withPivot('suggestion');
+      43      }
+      44 +                                                               
+      45 +    /**                                                        
+      46 +     * Status of the link to a profile, from its suggestion piv
+         +ot value.                                                      
+      47 +     */                                                        
+      48 +    public function linkStatus(bool $suggestion): string       
+      49 +    {                                                          
+      50 +        return match (true) {                                  
+      51 +            $this->is_service => 'Géré manuellement',          
+      52 +            $suggestion => 'Suggéré',                          
+      53 +            default => 'Active Directory',                     
+      54 +        };                                                     
+      55 +    }                                                          
+      56 +                                                               
+      57 +    protected function casts(): array                          
+     … +6 lines (ctrl+o to expand)
+  ⎿  Updated modules/Agent/src/Models/Profile.php +52 -11
+      43   * @property-read \Illuminate\Database\Eloquent\Collection<int,
+           SharedMailbox> $sharedMailboxes
+      44   * @property-read \Illuminate\Database\Eloquent\Collection<int,
+           SharedMailbox> $grantedMailboxes
+      45   * @property-read \Illuminate\Database\Eloquent\Collection<int,
+           SharedMailbox> $suggestedMailboxes
+      46 + * @property-read \Illuminate\Database\Eloquent\Collection<int,
+         + SharedMailbox> $serviceMailboxes                              
+      47   * @property-read \Illuminate\Database\Eloquent\Collection<int,
+           History> $histories
+      48   * @property-read \Illuminate\Database\Eloquent\Collection<int,
+           Share> $shares
+      49   */
+     ...
+      191 
+      192      /**
+      193       * Every shared mailbox linked to the profile: the mail li
+           sts of the directory its address
+      193 -     * is a member of, written by agent:sync-mailboxes (sugges
+          -tion = false), and the ones an                                
+      194 -     * agent admin suggests adding it to (suggestion = true). 
+      194 +     * is a member of, written by agent:sync-mailboxes (sugges
+          +tion = false), and the links                                  
+      195 +     * entered by hand (suggestion = true), which the sync nev
+          +er removes. On a list, such a link                            
+      196 +     * is a suggestion; on a service mailbox, the only record 
+          +of who uses it.                                               
+      197       *
+      198       * @return BelongsToMany<SharedMailbox>
+      199       */
+     ...
+      217       */
+      218      public function suggestedMailboxes(): BelongsToMany
+      219      {
+      218 -        return $this->belongsToMany(SharedMailbox::class, 'pro
+          -file_shared_mailbox')                                         
+      219 -            ->withPivotValue('suggestion', true);             
+      220 +        return $this->manualMailboxes()->where('shared_mailbox
+          +es.is_service', false);                                       
+      221      }
+      222 
+      223      /**
+      223 -     * Replaces the suggestions with the given mailboxes, skip
+          -ping those the account already                                
+      224 -     * has in Active Directory: they cannot be linked twice.  
+      224 +     * @return BelongsToMany<SharedMailbox>                   
+      225 +     */                                                       
+      226 +    public function serviceMailboxes(): BelongsToMany         
+      227 +    {                                                         
+      228 +        return $this->manualMailboxes()->where('shared_mailbox
+          +es.is_service', true);                                        
+      229 +    }                                                         
+      230 +                                                              
+      231 +    /**                                                       
+      232 +     * Replaces the suggested lists, skipping those the accoun
+          +t already has in Active                                       
+      233 +     * Directory: they cannot be linked twice.                
+      234       *
+     … +54 lines (ctrl+o to expand)
+  ⎿  Updated modules/Agent/src/Ldap/MailboxSynchronizer.php +25 -11
+      13  use LdapRecord\Query\Collection;
+      14 
+      15  /**
+      16 - * Mirrors the mail lists of security.ldap.lists_dn into the sh
+         -ared_mailboxes table. A mailbox                                
+      17 - * whose list is gone from the directory is deleted, and so are
+         - its links to the profiles.                                    
+      16 + * Mirrors the mail lists of security.ldap.lists_dn and the ser
+         +vice mailboxes of                                              
+      17 + * security.ldap.services_dn into the shared_mailboxes table. A
+         + mailbox whose entry is gone from the directory is deleted, and
+         + so are its links to the profiles.                             
+      18   *
+      19   * Mailboxes are matched on the objectGUID, so a list whose add
+          ress changed keeps its id. A
+      20   * mailbox without objectGUID, carried over from the former pro
+          files.emails, is matched once
+     ...
+      25   * account, directly or through another list. The other address
+          es (people outside the
+      26   * organisation, accounts gone) match no profile and are ignore
+          d.
+      27   *
+      28 + * The service mailboxes are accounts without members in the di
+         +rectory: their links to the                                    
+      29 + * profiles are entered by hand and never touched, as suggestio
+         +ns are.                                                        
+      30 + *                                                             
+      31   * Run by agent:sync-mailboxes and by the "Synchroniser" action
+           of the mailboxes list. The
+      32   * counters are reset on every run.
+      33   */
+     ...
+      60              return DirectorySyncResult::failed('No mail list fo
+          und in LDAP, nothing synced.');
+      61          }
+      62 
+      63 +        $services = LdapRepository::services();                
+      64 +        if ($services->isEmpty()) {                            
+      65 +            return DirectorySyncResult::failed('No service mail
+         +box found in LDAP, nothing synced.');                          
+      66 +        }                                                      
+      67 +                                                               
+      68          $addressesByUsername = $this->readUserAddresses();
+      69          if ($addressesByUsername === []) {
+      70              return DirectorySyncResult::failed('No account with
+           a mail address found in LDAP, nothing synced.');
+      71          }
+      72 
+      73          $profilesChanged = 0;
+      66 -        $work = function () use ($lists, $addressesByUsername, 
+         -&$profilesChanged): void {                                     
+      67 -            $profilesChanged = $this->write($lists, $addressesB
+         -yUsername);                                                    
+      74 +        $work = function () use ($lists, $services, $addressesB
+         +yUsername, &$profilesChanged): void {                          
+      75 +            $profilesChanged = $this->write($lists, $services, 
+         +$addressesByUsername);                                         
+      76          };
+      77 
+      78          // A failure must leave no half-synced table behind, un
+          less the connection is
+     … +54 lines (ctrl+o to expand)
+  ⎿  … +11 files changed
+     modules/Agent/src/Filament/Resources/Profiles/Schemas/ProfileForm.php
+     modules/Agent/src/Filament/Resources/Profiles/Schemas/ProfileInfolist.
+     php
+     modules/Agent/src/Filament/Resources/Profiles/Pages/EditProfile.php
+     +8 more
+  ⎿  (timeout 6m 40s)
+
+● The one failing test exposed a real gap: service mailboxes count as user
+  accounts, so they could alone pass the "no accounts found" safety check and
+  strip every agent's list links. I'm making that check ignore them, then
+  migrating and rerunning the dry-run. · summary
+
+● Bash(cd /var/www/intranet-laravel;
+      S=/tmp/claude-1000/s/788484123623/scratchpad
+      python3 - <<'E'…)
+  ⎿  {"tool":"pint","result":"passed"}[1]-  Done                    php art
+     isan test --compact modules/Agent/tests/Feature/Console > $S/a.log 2>&
+     1
+     … +45 lines (ctrl+o to expand)
+  ⎿  Updated modules/Agent/src/Ldap/MailboxSynchronizer.php +5 -1
+      66          }
+      67 
+      68          $addressesByUsername = $this->readUserAddresses();
+      69 -        if ($addressesByUsername === []) {                     
+      69 +        // The service mailboxes are accounts too: finding only
+         + them means the agents are missing.                            
+      70 +        $serviceAddresses = $services                          
+      71 +            ->map(fn (EntryLdap $service): string => self::norm
+         +alizeAddress((string) $service->getFirstAttribute('mail')))    
+      72 +            ->all();                                           
+      73 +        if (array_diff($addressesByUsername, $serviceAddresses)
+         + === []) {                                                     
+      74              return DirectorySyncResult::failed('No account with
+           a mail address found in LDAP, nothing synced.');
+      75          }
+      76 
+  ⎿  (timeout 5m)
+
+● Service mailboxes are now included, with access managed by hand, and the real
+  sync is safe to run. The new dry-run deletes only copieur@marche.be, the one
+  address that is no longer in AD (1 link). All the Agent tests pass.
+
+  I also ran the small migration that adds the is_service column. The real sync
+  has not been run, and these latest changes are not committed.
+
+  Dry-run result (nothing written)
+
+  ┌───────────────────┬────────┬─────┐
+  │                   │ Before │ Now │
+  ├───────────────────┼────────┼─────┤
+  │ Mailboxes created │ 124    │ 143 │
+  ├───────────────────┼────────┼─────┤
+  │ Mailboxes updated │ 53     │ 72  │
+  ├───────────────────┼────────┼─────┤
+  │ Mailboxes deleted │ 20     │ 1   │
+  └───────────────────┴────────┴─────┘
+
+  All 38 service mailboxes are covered: 19 are new and 19 were already ticked on
+  profiles. The 56 links to them are kept.
+
+  What changed
+  - Profile form: there are now two separate lists of checkboxes. "Mailboxes de
+    service" sets who uses each one, and the other suggests lists to add in AD.
+    Changes to both are recorded in the profile history.
+  - Profile page: service mailboxes have their own "Gérées manuellement" entry.
+  - PDFs: service mailboxes appear with the AD ones, including in the welcome
+    letter.
+  - "Mailboxes partagées" page: there is a Liste/Service type column and filter.
+    Members of a service mailbox show as "Géré manuellement".
+  - Sync: it keeps service mailboxes up to date but never changes who has
+    access, unless the mailbox itself disappears from AD.
+
+  Safety check fixed: service mailboxes are user accounts, so they could have
+  hidden the case where AD returns no agents, and the sync would then have
+  removed everyone's list links. It now stops in that case, and also if AD
+  returns no service mailboxes.
+
+  Until the first sync, the 56 service links still show as suggestions. To
+  finish, run php artisan agent:sync-mailboxes, or use the "Synchroniser"
+  button. If you do nothing, the daily schedule will run it wherever the
+  scheduler is active.
+
+  On any other server, run both mailbox migrations before the sync.
+
+✻ Cogitated for 2m 30s · done 1:57 PM
+
+❯ run the real sync                                                             
+
+  Ran 1 shell command (ctrl+o to expand)
+● The real sync worked, and a second dry-run finds nothing left to change. It
+  deleted only copieur@marche.be, as expected.
+
+  All 215 mailboxes in AD are now in the intranet: 177 lists and 38 service
+  mailboxes.
+
+  ┌────────────────────────────────────┬───────┬──────────┐
+  │         Links to profiles          │ Links │ Profiles │
+  ├────────────────────────────────────┼───────┼──────────┤
+  │ Lists, from AD                     │ 712   │ 182      │
+  ├────────────────────────────────────┼───────┼──────────┤
+  │ Lists, suggested                   │ 78    │ 35       │
+  ├────────────────────────────────────┼───────┼──────────┤
+  │ Service mailboxes, managed by hand │ 56    │ 49       │
+  └────────────────────────────────────┴───────┴──────────┘
+
+  To review: the 78 suggestions are lists someone had ticked by hand, but AD
+  doesn't have the agent as a member. For each one, either add the agent's
+  address to the list in AD, and the next sync will confirm it, or untick it on
+  the profile. They show in orange as "Mailboxes suggérées" on each profile.
+
+  The service mailbox changes are still uncommitted. Commit them before
+  deploying, because the earlier version of the sync would delete the service
+  mailboxes and their links.
+
+✻ Crunched for 14s · done 1:57 PM
