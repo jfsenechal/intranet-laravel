@@ -2,6 +2,7 @@
     $statePath = $getStatePath();
     $tree = $field->getTree();
     $breadcrumbs = $field->getBreadcrumbs();
+    $lockedIds = $field->getLockedIds();
 @endphp
 
 <x-dynamic-component
@@ -12,6 +13,7 @@
         x-data="{
             tree: @js($tree),
             breadcrumbs: @js($breadcrumbs),
+            locked: @js($lockedIds),
             selected: $wire.$entangle(@js($statePath)),
             path: [],
 
@@ -33,13 +35,17 @@
                 return cols;
             },
 
+            isLocked(id) {
+                return this.locked.includes(Number(id));
+            },
+
             currentId() {
                 return this.path.length > 0 ? this.path[this.path.length - 1] : null;
             },
 
             canAdd() {
                 const id = this.currentId();
-                if (id === null) return false;
+                if (id === null || this.isLocked(id)) return false;
                 return !(this.selected ?? []).map(Number).includes(Number(id));
             },
 
@@ -132,6 +138,11 @@
                                 >
                                     <span x-text="folder.name" class="truncate"></span>
                                     <span
+                                        x-show="isLocked(folder.id)"
+                                        class="ml-2 text-primary-600 dark:text-primary-400"
+                                        title="Déjà membre dans l'Active Directory"
+                                    >✓</span>
+                                    <span
                                         x-show="!isLeaf(folder.id)"
                                         class="ml-2 text-gray-400"
                                         aria-hidden="true"
@@ -158,12 +169,18 @@
             </button>
         </div>
 
-        <div class="space-y-1" x-show="(selected ?? []).length > 0">
+        <div class="space-y-1" x-show="locked.length + (selected ?? []).length > 0">
             <div class="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">
-                Dossiers sélectionnés (<span x-text="(selected ?? []).length"></span>)
+                Dossiers sélectionnés (<span x-text="locked.length + (selected ?? []).length"></span>)
             </div>
             <div class="max-h-72 overflow-y-auto rounded-md border border-gray-200 dark:border-white/10">
                 <ul class="divide-y divide-gray-200 dark:divide-white/10">
+                    <template x-for="id in locked" :key="'locked-' + id">
+                        <li class="flex items-center justify-between px-3 py-2 text-sm">
+                            <span x-text="labelFor(id)" class="text-gray-800 dark:text-gray-100"></span>
+                            <x-filament::badge color="success">Déjà membre dans l'Active Directory</x-filament::badge>
+                        </li>
+                    </template>
                     <template x-for="id in (selected ?? [])" :key="id">
                         <li class="flex items-center justify-between px-3 py-2 text-sm">
                             <span x-text="labelFor(id)" class="text-gray-800 dark:text-gray-100"></span>

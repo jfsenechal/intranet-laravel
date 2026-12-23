@@ -70,15 +70,18 @@ final class ProfileForm
                                 ->columns(2)
                                 ->searchable(),
                             CheckboxList::make('suggestedMailboxes')
-                                ->label('Mailboxes partagées à ajouter dans l\'Active Directory')
-                                ->helperText('Suggestion pour l\'informatique : elle reste affichée sur la fiche jusqu\'à ce que l\'adresse du compte soit ajoutée à la liste dans l\'Active Directory.')
+                                ->label('Mailboxes partagées')
+                                ->helperText('Les mailboxes dont le compte est déjà membre sont cochées et ne se modifient que dans l\'Active Directory. En cocher une autre est une suggestion pour l\'informatique : elle reste affichée sur la fiche jusqu\'à ce que l\'adresse du compte soit ajoutée à la liste dans l\'Active Directory.')
                                 ->options(fn (): array => SharedMailbox::query()->where('is_service', false)->orderBy('email')->pluck('email', 'id')->all())
                                 ->descriptions(fn (?Profile $record): array => $record?->grantedMailboxes
                                     ->mapWithKeys(fn (SharedMailbox $mailbox): array => [$mailbox->id => 'Déjà membre dans l\'Active Directory'])
                                     ->all() ?? [])
                                 ->afterStateHydrated(fn (CheckboxList $component, ?Profile $record) => $component->state(
-                                    $record?->suggestedMailboxes->modelKeys() ?? []
+                                    $record?->grantedMailboxes->concat($record->suggestedMailboxes)->modelKeys() ?? []
                                 ))
+                                ->disableOptionWhen(fn (string $value, ?Profile $record): bool => $record?->grantedMailboxes->contains((int) $value) ?? false)
+                                // By default a checked option that is disabled fails the validation.
+                                ->in(fn (CheckboxList $component): array => array_keys($component->getOptions()))
                                 ->dehydrated(false)
                                 ->saveRelationshipsUsing(fn (Profile $record, ?array $state) => $record->syncSuggestedMailboxes($state ?? []))
                                 ->columns(2)
@@ -166,9 +169,10 @@ final class ProfileForm
                         ->icon(Heroicon::OutlinedFolder)
                         ->schema([
                             FolderBrowser::make('suggestedFolders')
-                                ->label('Dossiers à ajouter dans l\'Active Directory')
-                                ->helperText('Suggestion pour l\'informatique : elle reste affichée sur la fiche jusqu\'à ce que le compte soit ajouté au groupe dans l\'Active Directory.')
+                                ->label('Dossiers partagés')
+                                ->helperText('Les dossiers dont le compte est déjà membre sont affichés et ne se modifient que dans l\'Active Directory. En ajouter un autre est une suggestion pour l\'informatique : elle reste affichée sur la fiche jusqu\'à ce que le compte soit ajouté au groupe dans l\'Active Directory.')
                                 ->relationship('suggestedFolders')
+                                ->lockedRelationship('grantedFolders')
                                 ->saveRelationshipsUsing(fn (Profile $record, ?array $state) => $record->syncSuggestedFolders($state ?? [])),
                         ]),
                     Step::make('Remarques')

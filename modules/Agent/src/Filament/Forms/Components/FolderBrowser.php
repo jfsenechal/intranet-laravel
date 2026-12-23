@@ -14,6 +14,8 @@ final class FolderBrowser extends Field
 
     protected string $relationshipName = 'folders';
 
+    protected ?string $lockedRelationshipName = null;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -36,6 +38,31 @@ final class FolderBrowser extends Field
         $this->relationshipName = $name;
 
         return $this;
+    }
+
+    /**
+     * The folders of this relationship are shown as selected but cannot be added nor removed,
+     * and are left out of the state.
+     */
+    public function lockedRelationship(string $name): static
+    {
+        $this->lockedRelationshipName = $name;
+
+        return $this;
+    }
+
+    /**
+     * @return list<int>
+     */
+    public function getLockedIds(): array
+    {
+        if ($this->lockedRelationshipName === null) {
+            return [];
+        }
+
+        return $this->getRecord()?->{$this->lockedRelationshipName}
+            ->sortBy(fn (Folder $folder): string => $folder->label(), SORT_NATURAL | SORT_FLAG_CASE)
+            ->modelKeys() ?? [];
     }
 
     /**

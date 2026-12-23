@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use AcMarche\Agent\Enums\RolesEnum;
+use AcMarche\Agent\Filament\Forms\Components\FolderBrowser;
 use AcMarche\Agent\Filament\Resources\Profiles\Pages\EditProfile;
 use AcMarche\Agent\Filament\Resources\Profiles\RelationManagers\FoldersRelationManager;
 use AcMarche\Agent\Models\Folder;
@@ -14,6 +15,7 @@ use AcMarche\Hrm\Models\Employee;
 use AcMarche\Security\Models\Role;
 use App\Models\User;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\CheckboxList;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
@@ -144,6 +146,24 @@ describe('folders', function (): void {
             ->and($history->new_value)->toBe(['M:\travaux\cimetieres']);
     });
 
+    it('shows the folders the account already has in the directory as locked', function (): void {
+        $granted = Folder::query()->create(['name' => 'pcs_commun', 'description' => 'M:\pcs\commun']);
+        $suggested = Folder::query()->create(['name' => 'travaux_cimetieres', 'description' => 'M:\travaux\cimetieres']);
+        $profile = Profile::factory()->create(['supervisors' => [], 'username' => null]);
+        $profile->grantedFolders()->attach($granted);
+        $profile->suggestedFolders()->attach($suggested);
+
+        Livewire::test(EditProfile::class, ['record' => $profile->getKey()])
+            ->assertFormFieldExists('suggestedFolders', fn (FolderBrowser $field): bool => $field->getLockedIds() === [$granted->id]
+                && $field->getState() === [$suggested->id])
+            ->assertSee('Déjà membre dans l\'Active Directory', false)
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        expect($profile->grantedFolders()->pluck('folders.id')->all())->toBe([$granted->id])
+            ->and($profile->suggestedFolders()->pluck('folders.id')->all())->toBe([$suggested->id]);
+    });
+
     it('lists the share path of the granted folders in the folders tab', function (): void {
         $folder = Folder::query()->create(['name' => 'travaux_cimetieres', 'description' => 'M:\travaux\cimetieres']);
         $profile = Profile::factory()->create();
@@ -187,6 +207,34 @@ describe('shared mailboxes', function (): void {
 
         expect($history->old_value)->toBe([])
             ->and($history->new_value)->toBe(['urbanisme@marche.be']);
+    });
+
+    it('checks and locks the mailboxes the account already has in the directory', function (): void {
+        $granted = SharedMailbox::query()->create(['email' => 'travaux@marche.be']);
+        $suggested = SharedMailbox::query()->create(['email' => 'urbanisme@marche.be']);
+        $profile = Profile::factory()->create(['supervisors' => [], 'username' => null]);
+        $profile->grantedMailboxes()->attach($granted);
+        $profile->suggestedMailboxes()->attach($suggested);
+
+        Livewire::test(EditProfile::class, ['record' => $profile->getKey()])
+            ->assertFormFieldExists('suggestedMailboxes', fn (CheckboxList $field): bool => array_map(intval(...), $field->getState()) === [$granted->id, $suggested->id]
+                && $field->isOptionDisabled($granted->id, '')
+                && ! $field->isOptionDisabled($suggested->id, ''))
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        expect($profile->grantedMailboxes()->pluck('email')->all())->toBe(['travaux@marche.be'])
+            ->and($profile->suggestedMailboxes()->pluck('email')->all())->toBe(['urbanisme@marche.be'])
+            ->and(History::query()->where('profile_id', $profile->id)->where('name', 'mailboxes suggérées')->exists())->toBeFalse();
+    });
+
+    it('rejects a mailbox that does not exist', function (): void {
+        $profile = Profile::factory()->create(['supervisors' => [], 'username' => null]);
+
+        Livewire::test(EditProfile::class, ['record' => $profile->getKey()])
+            ->fillForm(['suggestedMailboxes' => [999]])
+            ->call('save')
+            ->assertHasFormErrors(['suggestedMailboxes.0']);
     });
 
     it('saves the service mailboxes and the suggested lists independently', function (): void {
