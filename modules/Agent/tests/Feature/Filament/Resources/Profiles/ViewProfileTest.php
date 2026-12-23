@@ -67,16 +67,18 @@ describe('emails', function (): void {
         $profile = Profile::factory()->create(['username' => 'amartin']);
         $profile->grantedMailboxes()->attach(SharedMailbox::query()->create(['email' => 'travaux@marche.be']));
         $profile->suggestedMailboxes()->attach(SharedMailbox::query()->create(['email' => 'urbanisme@marche.be']));
+        $profile->syncServiceMailboxes([SharedMailbox::query()->create(['email' => 'info@marche.be', 'is_service' => true])->id]);
 
         Livewire::test(ViewProfile::class, ['record' => $profile->getKey()])
             ->assertSchemaStateSet([
                 'granted_mailboxes' => ['travaux@marche.be'],
+                'service_mailboxes' => ['info@marche.be'],
                 'suggested_mailboxes' => ['urbanisme@marche.be'],
             ])
             ->callAction('exportResume');
 
         Pdf::assertRespondedWithPdf(
-            fn (Spatie\LaravelPdf\PdfBuilder $pdf): bool => $pdf->viewData['mailboxEmails'] === ['travaux@marche.be']
+            fn (Spatie\LaravelPdf\PdfBuilder $pdf): bool => $pdf->viewData['mailboxEmails'] === ['info@marche.be', 'travaux@marche.be']
                 && $pdf->viewData['suggestedMailboxEmails'] === ['urbanisme@marche.be']
                 && str_contains($pdf->getHtml(), 'urbanisme@marche.be')
         );

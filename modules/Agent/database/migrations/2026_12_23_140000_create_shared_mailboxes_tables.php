@@ -11,9 +11,9 @@ use Illuminate\Support\Facades\Schema;
  * Shared mailboxes now mirror the mail lists of Active Directory (see agent:sync-mailboxes).
  *
  * The addresses ticked by hand in profiles.emails are carried over as suggestions, on
- * mailboxes without ldap_guid. The first sync links these mailboxes to their list, turns the
- * suggestions the account already has into regular links, and deletes the mailboxes without
- * list. profiles.emails is no longer read, but kept as it was.
+ * mailboxes without ldap_guid. The first sync links these mailboxes to their directory entry,
+ * turns the suggestions the account already has into regular links, and deletes the mailboxes
+ * gone from the directory. profiles.emails is no longer read, but kept as it was.
  */
 return new class extends Migration
 {

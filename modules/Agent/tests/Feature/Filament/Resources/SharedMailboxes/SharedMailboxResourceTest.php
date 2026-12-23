@@ -17,6 +17,7 @@ beforeEach(function (): void {
     Filament::setCurrentPanel(Filament::getPanel('agent-panel'));
     DirectoryEmulator::setup('default');
     config()->set('security.ldap.lists_dn', 'OU=LISTS,OU=MUSERS,DC=ad,DC=marche,DC=be');
+    config()->set('security.ldap.services_dn', 'OU=SERVICES,OU=MUSERS,DC=ad,DC=marche,DC=be');
     $this->actingAs(User::factory()->create(['is_administrator' => true]));
 });
 
@@ -37,13 +38,20 @@ it('syncs the mailboxes with the directory on demand', function (): void {
     $list->mail = 'travaux@marche.be';
     $list->inside('OU=LISTS,OU=MUSERS,DC=ad,DC=marche,DC=be')->save();
 
+    $service = new EntryLdap;
+    $service->objectclass = ['top', 'user'];
+    $service->cn = 'info';
+    $service->mail = 'info@marche.be';
+    $service->inside('OU=SERVICES,OU=MUSERS,DC=ad,DC=marche,DC=be')->save();
+
     Livewire::test(ListSharedMailboxes::class)
         ->callAction('sync')
         ->assertNotified('Mailboxes synchronisées')
         ->loadTable()
-        ->assertCanSeeTableRecords(SharedMailbox::query()->where('email', 'travaux@marche.be')->get());
+        ->assertCanSeeTableRecords(SharedMailbox::query()->get());
 
-    expect(SharedMailbox::query()->count())->toBe(1);
+    expect(SharedMailbox::query()->orderBy('email')->pluck('is_service', 'email')->all())
+        ->toBe(['info@marche.be' => true, 'travaux@marche.be' => false]);
 });
 
 it('reports a failed sync', function (): void {
@@ -63,6 +71,16 @@ it('lists the profiles linked to the mailbox with their status', function (): vo
         ->assertSee('cleroy')
         ->assertSee('Suggéré')
         ->assertDontSee('bdupont');
+});
+
+it('shows the profiles of a service mailbox as managed by hand', function (): void {
+    $mailbox = SharedMailbox::query()->create(['email' => 'info@marche.be', 'is_service' => true]);
+    Profile::factory()->create(['username' => 'amartin'])->syncServiceMailboxes([$mailbox->id]);
+
+    Livewire::test(ViewSharedMailbox::class, ['record' => $mailbox->getKey()])
+        ->assertSee('amartin')
+        ->assertSee('Géré manuellement')
+        ->assertDontSee('Suggéré');
 });
 
 it('is forbidden to non-administrators', function (): void {

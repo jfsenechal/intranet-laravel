@@ -43,6 +43,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property-read \Illuminate\Database\Eloquent\Collection<int, SharedMailbox> $sharedMailboxes
  * @property-read \Illuminate\Database\Eloquent\Collection<int, SharedMailbox> $grantedMailboxes
  * @property-read \Illuminate\Database\Eloquent\Collection<int, SharedMailbox> $suggestedMailboxes
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, SharedMailbox> $serviceMailboxes
  * @property-read \Illuminate\Database\Eloquent\Collection<int, History> $histories
  * @property-read \Illuminate\Database\Eloquent\Collection<int, Share> $shares
  */
@@ -190,8 +191,9 @@ final class Profile extends Model
 
     /**
      * Every shared mailbox linked to the profile: the mail lists of the directory its address
-     * is a member of, written by agent:sync-mailboxes (suggestion = false), and the ones an
-     * agent admin suggests adding it to (suggestion = true).
+     * is a member of, written by agent:sync-mailboxes (suggestion = false), and the links
+     * entered by hand (suggestion = true), which the sync never removes. On a list, such a link
+     * is a suggestion; on a service mailbox, the only record of who uses it.
      *
      * @return BelongsToMany<SharedMailbox>
      */
@@ -215,24 +217,34 @@ final class Profile extends Model
      */
     public function suggestedMailboxes(): BelongsToMany
     {
-        return $this->belongsToMany(SharedMailbox::class, 'profile_shared_mailbox')
-            ->withPivotValue('suggestion', true);
+        return $this->manualMailboxes()->where('shared_mailboxes.is_service', false);
     }
 
     /**
-     * Replaces the suggestions with the given mailboxes, skipping those the account already
-     * has in Active Directory: they cannot be linked twice.
+     * @return BelongsToMany<SharedMailbox>
+     */
+    public function serviceMailboxes(): BelongsToMany
+    {
+        return $this->manualMailboxes()->where('shared_mailboxes.is_service', true);
+    }
+
+    /**
+     * Replaces the suggested lists, skipping those the account already has in Active
+     * Directory: they cannot be linked twice.
      *
      * @param  array<int, int|string>  $mailboxIds
      */
     public function syncSuggestedMailboxes(array $mailboxIds): void
     {
-        $mailboxIds = array_values(array_diff(
-            array_unique(array_map(intval(...), $mailboxIds)),
-            $this->grantedMailboxes()->pluck('shared_mailboxes.id')->all(),
-        ));
+        $this->syncManualMailboxes($mailboxIds, isService: false);
+    }
 
-        $this->suggestedMailboxes()->sync($mailboxIds);
+    /**
+     * @param  array<int, int|string>  $mailboxIds
+     */
+    public function syncServiceMailboxes(array $mailboxIds): void
+    {
+        $this->syncManualMailboxes($mailboxIds, isService: true);
     }
 
     /**
@@ -272,5 +284,34 @@ final class Profile extends Model
             'modules' => 'array',
             'no_mail' => 'boolean',
         ];
+    }
+
+    /**
+     * @return BelongsToMany<SharedMailbox>
+     */
+    private function manualMailboxes(): BelongsToMany
+    {
+        return $this->belongsToMany(SharedMailbox::class, 'profile_shared_mailbox')
+            ->withPivotValue('suggestion', true);
+    }
+
+    /**
+     * sync() ignores constraints on the mailboxes themselves, so the links of the other kind
+     * are passed along to be kept.
+     *
+     * @param  array<int, int|string>  $mailboxIds
+     */
+    private function syncManualMailboxes(array $mailboxIds, bool $isService): void
+    {
+        $selected = SharedMailbox::query()
+            ->whereKey(array_map(intval(...), $mailboxIds))
+            ->where('is_service', $isService)
+            ->whereNotIn('id', $this->grantedMailboxes()->pluck('shared_mailboxes.id'))
+            ->pluck('id');
+        $otherKind = $this->manualMailboxes()
+            ->where('shared_mailboxes.is_service', ! $isService)
+            ->pluck('shared_mailboxes.id');
+
+        $this->manualMailboxes()->sync($selected->merge($otherKind)->all());
     }
 }

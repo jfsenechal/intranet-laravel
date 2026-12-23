@@ -11,10 +11,13 @@ use Illuminate\Support\Facades\Schema;
 use LdapRecord\Laravel\Testing\DirectoryEmulator;
 
 const MAILBOX_LISTS_DN = 'OU=LISTS,OU=MUSERS,DC=ad,DC=marche,DC=be';
+const MAILBOX_SERVICES_DN = 'OU=SERVICES,OU=MUSERS,DC=ad,DC=marche,DC=be';
 
 beforeEach(function (): void {
     DirectoryEmulator::setup('default');
     config()->set('security.ldap.lists_dn', MAILBOX_LISTS_DN);
+    config()->set('security.ldap.services_dn', MAILBOX_SERVICES_DN);
+    makeServiceMailbox('info');
 
     $account = new UserLdap;
     $account->samaccountname = 'jdupont';
@@ -26,6 +29,18 @@ beforeEach(function (): void {
 afterEach(function (): void {
     DirectoryEmulator::tearDown();
 });
+
+function makeServiceMailbox(string $cn): EntryLdap
+{
+    $entry = new EntryLdap;
+    $entry->objectclass = ['top', 'person', 'organizationalPerson', 'user'];
+    $entry->cn = $cn;
+    $entry->samaccountname = $cn;
+    $entry->mail = $cn.'@marche.be';
+    $entry->inside(MAILBOX_SERVICES_DN)->save();
+
+    return $entry;
+}
 
 /**
  * @param  array<int, string>  $members
@@ -52,7 +67,7 @@ it('links a profile to the lists holding the address of its account', function (
     $this->artisan('agent:sync-mailboxes')->assertSuccessful();
 
     expect($profile->grantedMailboxes()->pluck('email')->all())->toBe(['travaux@marche.be'])
-        ->and(SharedMailbox::query()->count())->toBe(2);
+        ->and(SharedMailbox::query()->where('is_service', false)->count())->toBe(2);
 })->with([
     'bare address' => 'jean.dupont@marche.be',
     'other case' => 'JEAN.DUPONT@MARCHE.BE',
@@ -82,7 +97,7 @@ it('keeps the mailbox of a list whose address changed and deletes the one of a r
     $removed->delete();
     $this->artisan('agent:sync-mailboxes')->assertSuccessful();
 
-    expect(SharedMailbox::query()->sole()->id)->toBe($mailbox->id)
+    expect(SharedMailbox::query()->where('is_service', false)->sole()->id)->toBe($mailbox->id)
         ->and($mailbox->refresh()->email)->toBe('voirie@marche.be')
         ->and($profile->sharedMailboxes()->pluck('shared_mailboxes.id')->all())->toBe([$mailbox->id]);
 });
@@ -103,7 +118,7 @@ it('keeps a suggestion until the account is a member of the list', function (): 
     $list = makeMailList('travaux', ['someone@gmail.com']);
     $this->artisan('agent:sync-mailboxes')->assertSuccessful();
     $profile = Profile::factory()->create(['username' => 'jdupont']);
-    $profile->suggestedMailboxes()->attach(SharedMailbox::query()->sole());
+    $profile->suggestedMailboxes()->attach(SharedMailbox::query()->where('email', 'travaux@marche.be')->sole());
 
     $this->artisan('agent:sync-mailboxes')->assertSuccessful();
     expect($profile->suggestedMailboxes()->count())->toBe(1)
@@ -142,7 +157,7 @@ it('writes nothing in dry-run mode', function (): void {
     $carriedOver = SharedMailbox::query()->create(['email' => 'travaux@marche.be']);
 
     $this->artisan('agent:sync-mailboxes', ['--dry-run' => true])
-        ->expectsOutputToContain('1 created, 1 updated, 0 deleted.')
+        ->expectsOutputToContain('2 created, 1 updated, 0 deleted.')
         ->assertSuccessful();
 
     expect(SharedMailbox::query()->sole()->ldap_guid)->toBeNull()
@@ -154,20 +169,48 @@ it('carries the mailboxes ticked by hand over to suggestions, then to links on t
     makeMailList('urbanisme', ['someone@gmail.com']);
     $profile = Profile::factory()->create([
         'username' => 'jdupont',
-        'emails' => ['Travaux@marche.be', 'urbanisme@marche.be', 'removed@marche.be'],
+        'emails' => ['Travaux@marche.be', 'urbanisme@marche.be', 'info@marche.be', 'removed@marche.be'],
     ]);
 
     $migration = require dirname(__DIR__, 3).'/database/migrations/2026_12_23_140000_create_shared_mailboxes_tables.php';
     Schema::connection('maria-agent')->drop('profile_shared_mailbox');
     Schema::connection('maria-agent')->drop('shared_mailboxes');
     $migration->up();
+    (require dirname(__DIR__, 3).'/database/migrations/2026_12_23_150000_add_is_service_to_shared_mailboxes_table.php')->up();
 
-    expect($profile->suggestedMailboxes()->count())->toBe(3);
+    expect($profile->suggestedMailboxes()->count())->toBe(4);
 
     $this->artisan('agent:sync-mailboxes')->assertSuccessful();
 
     expect($profile->grantedMailboxes()->pluck('email')->all())->toBe(['travaux@marche.be'])
         ->and($profile->suggestedMailboxes()->pluck('email')->all())->toBe(['urbanisme@marche.be'])
+        ->and($profile->serviceMailboxes()->pluck('email')->all())->toBe(['info@marche.be'])
         ->and(DB::connection('maria-agent')->table('shared_mailboxes')->where('email', 'removed@marche.be')->exists())->toBeFalse()
         ->and($profile->refresh()->emails)->toContain('removed@marche.be');
+});
+
+it('keeps the profiles linked by hand to a service mailbox until it is gone from the directory', function (): void {
+    makeMailList('travaux', ['jean.dupont@marche.be']);
+    $service = makeServiceMailbox('population');
+    $this->artisan('agent:sync-mailboxes')->assertSuccessful();
+    $profile = Profile::factory()->create(['username' => 'jdupont']);
+    $profile->syncServiceMailboxes([SharedMailbox::query()->where('email', 'population@marche.be')->sole()->id]);
+
+    $this->artisan('agent:sync-mailboxes')->assertSuccessful();
+    expect($profile->serviceMailboxes()->pluck('email')->all())->toBe(['population@marche.be'])
+        ->and($profile->grantedMailboxes()->pluck('email')->all())->toBe(['travaux@marche.be']);
+
+    $service->delete();
+    $this->artisan('agent:sync-mailboxes')->assertSuccessful();
+    expect($profile->serviceMailboxes()->count())->toBe(0);
+});
+
+it('changes nothing when the directory returns no service mailbox', function (): void {
+    makeMailList('travaux');
+    EntryLdap::query()->in(MAILBOX_SERVICES_DN)->findBy('cn', 'info')->delete();
+    SharedMailbox::query()->create(['email' => 'info@marche.be', 'is_service' => true]);
+
+    $this->artisan('agent:sync-mailboxes')->assertFailed();
+
+    expect(SharedMailbox::query()->pluck('email')->all())->toBe(['info@marche.be']);
 });

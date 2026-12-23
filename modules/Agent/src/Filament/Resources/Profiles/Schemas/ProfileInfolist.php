@@ -79,6 +79,14 @@ final class ProfileInfolist
                             ->bulleted()
                             ->copyable()
                             ->placeholder('Aucune mailbox partagée'),
+                        TextEntry::make('service_mailboxes')
+                            ->label('Mailboxes de service')
+                            ->helperText('Gérées manuellement')
+                            ->state(fn (Profile $record): array => $record->serviceMailboxes->pluck('email')->sort()->values()->all())
+                            ->listWithLineBreaks()
+                            ->bulleted()
+                            ->copyable()
+                            ->placeholder('Aucune mailbox de service'),
                         TextEntry::make('supervisors')
                             ->label('Responsables')
                             ->state(fn (Profile $record): array => $record->supervisorNames())

@@ -189,6 +189,28 @@ describe('shared mailboxes', function (): void {
             ->and($history->new_value)->toBe(['urbanisme@marche.be']);
     });
 
+    it('saves the service mailboxes and the suggested lists independently', function (): void {
+        $list = SharedMailbox::query()->create(['email' => 'travaux@marche.be']);
+        $service = SharedMailbox::query()->create(['email' => 'info@marche.be', 'is_service' => true]);
+        $profile = Profile::factory()->create(['supervisors' => [], 'username' => null]);
+
+        Livewire::test(EditProfile::class, ['record' => $profile->getKey()])
+            ->fillForm(['serviceMailboxes' => [$service->id], 'suggestedMailboxes' => [$list->id]])
+            ->call('save')
+            ->assertHasNoFormErrors();
+        expect($profile->serviceMailboxes()->pluck('email')->all())->toBe(['info@marche.be'])
+            ->and($profile->suggestedMailboxes()->pluck('email')->all())->toBe(['travaux@marche.be'])
+            ->and(History::query()->where('profile_id', $profile->id)->where('name', 'mailboxes de service')->sole()->new_value)
+            ->toBe(['info@marche.be']);
+
+        Livewire::test(EditProfile::class, ['record' => $profile->getKey()])
+            ->fillForm(['serviceMailboxes' => []])
+            ->call('save')
+            ->assertHasNoFormErrors();
+        expect($profile->serviceMailboxes()->count())->toBe(0)
+            ->and($profile->suggestedMailboxes()->count())->toBe(1);
+    });
+
     it('keeps the saved suggestions when the form is saved unchanged, and removes an unchecked one', function (): void {
         $suggested = SharedMailbox::query()->create(['email' => 'urbanisme@marche.be']);
         $profile = Profile::factory()->create(['supervisors' => [], 'username' => null]);

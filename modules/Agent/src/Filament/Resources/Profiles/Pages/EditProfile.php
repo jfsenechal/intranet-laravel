@@ -59,6 +59,7 @@ final class EditProfile extends EditRecord
             'externalApplications' => $profile->externalApplications()->pluck('external_applications.id')->all(),
             'suggestedFolders' => $profile->suggestedFolders()->pluck('folders.id')->all(),
             'suggestedMailboxes' => $profile->suggestedMailboxes()->pluck('shared_mailboxes.id')->all(),
+            'serviceMailboxes' => $profile->serviceMailboxes()->pluck('shared_mailboxes.id')->all(),
         ];
 
         $this->oldRelationAttributes = [
@@ -105,6 +106,14 @@ final class EditProfile extends EditRecord
             'mailboxes suggérées',
             $this->oldRelationIds['suggestedMailboxes'],
             $profile->suggestedMailboxes()->pluck('shared_mailboxes.id')->all(),
+            static fn ($id): string => SharedMailbox::find($id)?->email ?? "ID: {$id}",
+        );
+
+        $this->trackRelationIds(
+            $profile,
+            'mailboxes de service',
+            $this->oldRelationIds['serviceMailboxes'],
+            $profile->serviceMailboxes()->pluck('shared_mailboxes.id')->all(),
             static fn ($id): string => SharedMailbox::find($id)?->email ?? "ID: {$id}",
         );
 

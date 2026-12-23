@@ -33,7 +33,9 @@ final class SharedMailboxInfolist
                             ->placeholder('—'),
                     ]),
                 Section::make('Membres')
-                    ->description('Seuls les agents ayant un profil sont affichés, pas les autres adresses de la liste.')
+                    ->description(fn (SharedMailbox $record): string => $record->is_service
+                        ? 'Mailbox de service : les membres sont gérés manuellement, dans la fiche de chaque profil.'
+                        : 'Seuls les agents ayant un profil sont affichés, pas les autres adresses de la liste.')
                     ->schema([
                         RepeatableEntry::make('profiles')
                             ->hiddenLabel()
@@ -54,8 +56,12 @@ final class SharedMailboxInfolist
                                 TextEntry::make('status')
                                     ->label('Statut')
                                     ->badge()
-                                    ->state(fn (Profile $record): string => $record->pivot->suggestion ? 'Suggéré' : 'Active Directory')
-                                    ->color(fn (string $state): string => $state === 'Suggéré' ? 'warning' : 'success'),
+                                    ->state(fn (Profile $record): string => $record->pivot->pivotParent->linkStatus((bool) $record->pivot->suggestion))
+                                    ->color(fn (string $state): string => match ($state) {
+                                        'Suggéré' => 'warning',
+                                        'Géré manuellement' => 'gray',
+                                        default => 'success',
+                                    }),
                             ]),
                     ]),
             ]);

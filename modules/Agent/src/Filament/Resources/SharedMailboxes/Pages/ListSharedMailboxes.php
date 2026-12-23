@@ -19,7 +19,7 @@ final class ListSharedMailboxes extends ListRecords
 
     public function getSubheading(): string
     {
-        return 'Synchronisées chaque jour avec les listes de diffusion de l\'Active Directory.';
+        return 'Synchronisées chaque jour avec les listes de diffusion et les mailboxes de service de l\'Active Directory.';
     }
 
     protected function getHeaderActions(): array
@@ -30,7 +30,7 @@ final class ListSharedMailboxes extends ListRecords
                 ->icon(Heroicon::OutlinedArrowPath)
                 ->requiresConfirmation()
                 ->modalHeading('Synchroniser avec l\'Active Directory ?')
-                ->modalDescription('Les mailboxes dont la liste n\'existe plus dans l\'Active Directory seront supprimées, et les mailboxes de chaque profil seront remplacées par les listes dont son adresse est membre. Les suggestions sont conservées.')
+                ->modalDescription('Les mailboxes qui n\'existent plus dans l\'Active Directory seront supprimées, et les mailboxes de chaque profil seront remplacées par les listes dont son adresse est membre. Les suggestions et les accès aux mailboxes de service sont conservés.')
                 ->action(function (MailboxSynchronizer $synchronizer): void {
                     $result = $synchronizer->sync();
 
