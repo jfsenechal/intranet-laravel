@@ -82,14 +82,22 @@
             <span class="w-1 h-4 bg-blue-700 rounded"></span>
             Mailboxes partagées
         </h2>
-        @if(! empty($profile->emails))
+        @if($mailboxEmails !== [])
             <ul class="list-disc list-inside text-sm bg-gray-50 rounded-lg border border-gray-200 p-3">
-                @foreach($profile->emails as $sharedEmail)
+                @foreach($mailboxEmails as $sharedEmail)
                     <li>{{ $sharedEmail }}</li>
                 @endforeach
             </ul>
         @else
             <p class="text-sm text-gray-500">Aucune</p>
+        @endif
+        @if($suggestedMailboxEmails !== [])
+            <p class="text-sm font-semibold text-amber-700 mt-3 mb-1">Suggérées, à ajouter dans l'Active Directory</p>
+            <ul class="list-disc list-inside text-sm bg-amber-50 rounded-lg border border-amber-200 p-3">
+                @foreach($suggestedMailboxEmails as $sharedEmail)
+                    <li>{{ $sharedEmail }}</li>
+                @endforeach
+            </ul>
         @endif
     </section>
 

@@ -9,11 +9,11 @@ use AcMarche\Agent\Models\Folder;
 use AcMarche\Agent\Models\History;
 use AcMarche\Agent\Models\Profile;
 use AcMarche\Agent\Models\Share;
+use AcMarche\Agent\Models\SharedMailbox;
 use AcMarche\Hrm\Models\Employee;
 use AcMarche\Security\Models\Role;
 use App\Models\User;
 use Filament\Facades\Filament;
-use LdapRecord\Laravel\Testing\DirectoryEmulator;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
@@ -164,43 +164,45 @@ describe('folders', function (): void {
 
 describe('shared mailboxes', function (): void {
     beforeEach(function (): void {
-        DirectoryEmulator::setup('default');
         $admin = User::factory()->create(['is_administrator' => true]);
         $admin->roles()->attach(Role::factory()->create(['name' => RolesEnum::ROLE_AGENT_ADMIN->value]));
         $this->actingAs($admin);
     });
 
-    afterEach(function (): void {
-        DirectoryEmulator::tearDown();
-    });
-
-    it('keeps a saved mailbox that no longer exists in the LDAP selectable and savable', function (): void {
-        $profile = Profile::factory()->create([
-            'supervisors' => [],
-            'username' => null,
-            'emails' => ['removed.mailbox@marche.be'],
-        ]);
+    it('saves the suggested mailboxes without touching the ones from the directory', function (): void {
+        $granted = SharedMailbox::query()->create(['email' => 'travaux@marche.be']);
+        $suggested = SharedMailbox::query()->create(['email' => 'urbanisme@marche.be']);
+        $profile = Profile::factory()->create(['supervisors' => [], 'username' => null]);
+        $profile->grantedMailboxes()->attach($granted);
 
         Livewire::test(EditProfile::class, ['record' => $profile->getKey()])
-            ->assertSee('removed.mailbox@marche.be')
+            ->fillForm(['suggestedMailboxes' => [$suggested->id, $granted->id]])
             ->call('save')
             ->assertHasNoFormErrors();
 
-        expect($profile->refresh()->emails)->toBe(['removed.mailbox@marche.be']);
+        expect($profile->suggestedMailboxes()->pluck('email')->all())->toBe(['urbanisme@marche.be'])
+            ->and($profile->grantedMailboxes()->pluck('email')->all())->toBe(['travaux@marche.be']);
+
+        $history = History::query()->where('profile_id', $profile->id)->where('name', 'mailboxes suggérées')->sole();
+
+        expect($history->old_value)->toBe([])
+            ->and($history->new_value)->toBe(['urbanisme@marche.be']);
     });
 
-    it('lets the user uncheck a mailbox that no longer exists in the LDAP', function (): void {
-        $profile = Profile::factory()->create([
-            'supervisors' => [],
-            'username' => null,
-            'emails' => ['removed.mailbox@marche.be'],
-        ]);
+    it('keeps the saved suggestions when the form is saved unchanged, and removes an unchecked one', function (): void {
+        $suggested = SharedMailbox::query()->create(['email' => 'urbanisme@marche.be']);
+        $profile = Profile::factory()->create(['supervisors' => [], 'username' => null]);
+        $profile->suggestedMailboxes()->attach($suggested);
 
         Livewire::test(EditProfile::class, ['record' => $profile->getKey()])
-            ->fillForm(['emails' => []])
             ->call('save')
             ->assertHasNoFormErrors();
+        expect($profile->suggestedMailboxes()->count())->toBe(1);
 
-        expect($profile->refresh()->emails)->toBe([]);
+        Livewire::test(EditProfile::class, ['record' => $profile->getKey()])
+            ->fillForm(['suggestedMailboxes' => []])
+            ->call('save')
+            ->assertHasNoFormErrors();
+        expect($profile->suggestedMailboxes()->count())->toBe(0);
     });
 });

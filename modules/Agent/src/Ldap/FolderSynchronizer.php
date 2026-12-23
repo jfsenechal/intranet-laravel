@@ -5,10 +5,8 @@ declare(strict_types=1);
 namespace AcMarche\Agent\Ldap;
 
 use AcMarche\Agent\Models\Folder;
-use AcMarche\Agent\Models\Profile;
 use AcMarche\Security\Ldap\UserLdap;
 use Closure;
-use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Facades\DB;
 use LdapRecord\Query\Collection;
 
@@ -21,7 +19,7 @@ use LdapRecord\Query\Collection;
  * and the profiles it is granted to.
  *
  * Then the folders of every profile are set to the groups its account is a member of,
- * directly or through another synced group: profile folders are read-only in the panel.
+ * directly or through another synced group (see GroupMembership and ProfileLinkSynchronizer): profile folders are read-only in the panel.
  * A folder an agent admin suggested (suggestion = true) is kept until the account joins the
  * group, then it becomes a regular link (suggestion = false).
  *
@@ -47,7 +45,7 @@ final class FolderSynchronizer
     /**
      * @param  (Closure(string): void)|null  $log  receives one line per folder or profile changed
      */
-    public function sync(bool $dryRun = false, ?Closure $log = null): FolderSyncResult
+    public function sync(bool $dryRun = false, ?Closure $log = null): DirectorySyncResult
     {
         $this->created = $this->updated = $this->deleted = $this->profilesChanged = 0;
         $this->dryRun = $dryRun;
@@ -55,12 +53,12 @@ final class FolderSynchronizer
 
         $branches = $this->readBranches();
         if (is_string($branches)) {
-            return FolderSyncResult::failed($branches);
+            return DirectorySyncResult::failed($branches);
         }
 
         $userDnsByUsername = $this->readUserDns();
         if ($userDnsByUsername === []) {
-            return FolderSyncResult::failed('No account found in LDAP, nothing synced.');
+            return DirectorySyncResult::failed('No account found in LDAP, nothing synced.');
         }
 
         $work = function () use ($branches, $userDnsByUsername): void {
@@ -87,9 +85,13 @@ final class FolderSynchronizer
 
             $this->deleteMissing($seenGuids);
 
-            $this->syncProfiles(
+            $this->profilesChanged = ProfileLinkSynchronizer::sync(
+                'folders',
+                'grantedFolders',
                 $userDnsByUsername,
-                self::folderIdsByMemberDn($folderIdsByGroupDn, $memberDnsByGroupDn),
+                GroupMembership::idsByMember($folderIdsByGroupDn, $memberDnsByGroupDn),
+                $this->dryRun,
+                $this->log(...),
             );
         };
 
@@ -102,56 +104,7 @@ final class FolderSynchronizer
             $connection->transaction($work);
         }
 
-        return new FolderSyncResult($this->created, $this->updated, $this->deleted, $this->profilesChanged);
-    }
-
-    /**
-     * Member DN => ids of the folders it reaches. A member of a group that is itself a member
-     * of another synced group reaches both folders, as Active Directory grants both shares.
-     * A nested group outside the synced OUs is not followed: none exists today.
-     *
-     * @param  array<string, int|null>  $folderIdsByGroupDn
-     * @param  array<string, list<string>>  $memberDnsByGroupDn
-     * @return array<string, list<int>>
-     */
-    private static function folderIdsByMemberDn(array $folderIdsByGroupDn, array $memberDnsByGroupDn): array
-    {
-        $folderIdsByMemberDn = [];
-
-        foreach ($folderIdsByGroupDn as $groupDn => $folderId) {
-            if ($folderId === null) {
-                continue;
-            }
-
-            foreach (self::expandMembers($groupDn, $memberDnsByGroupDn, []) as $memberDn) {
-                $folderIdsByMemberDn[$memberDn][] = $folderId;
-            }
-        }
-
-        return $folderIdsByMemberDn;
-    }
-
-    /**
-     * The members of a group that are not synced groups themselves, nested groups expanded.
-     *
-     * @param  array<string, list<string>>  $memberDnsByGroupDn
-     * @param  array<string, true>  $visited  guards against groups nested in a loop
-     * @return list<string>
-     */
-    private static function expandMembers(string $groupDn, array $memberDnsByGroupDn, array $visited): array
-    {
-        $visited[$groupDn] = true;
-        $members = [];
-
-        foreach ($memberDnsByGroupDn[$groupDn] ?? [] as $memberDn) {
-            if (! array_key_exists($memberDn, $memberDnsByGroupDn)) {
-                $members[] = $memberDn;
-            } elseif (! isset($visited[$memberDn])) {
-                array_push($members, ...self::expandMembers($memberDn, $memberDnsByGroupDn, $visited));
-            }
-        }
-
-        return array_values(array_unique($members));
+        return new DirectorySyncResult($this->created, $this->updated, $this->deleted, $this->profilesChanged);
     }
 
     private static function normalizeDn(string $dn): string
@@ -260,53 +213,5 @@ final class FolderSynchronizer
         $ids = $missing->modelKeys();
         DB::connection('maria-agent')->table('profile_folder')->whereIn('folder_id', $ids)->delete();
         Folder::query()->whereIn('id', $ids)->delete();
-    }
-
-    /**
-     * A profile without username, or whose account is gone from the directory, has no folder
-     * from the directory: only its suggestions are kept.
-     *
-     * @param  array<string, string>  $userDnsByUsername
-     * @param  array<string, list<int>>  $folderIdsByMemberDn
-     */
-    private function syncProfiles(array $userDnsByUsername, array $folderIdsByMemberDn): void
-    {
-        Profile::query()
-            ->with('folders:id')
-            ->select(['id', 'username'])
-            ->chunkById(200, function (EloquentCollection $profiles) use ($userDnsByUsername, $folderIdsByMemberDn): void {
-                foreach ($profiles as $profile) {
-                    $userDn = filled($profile->username)
-                        ? ($userDnsByUsername[mb_strtolower($profile->username)] ?? null)
-                        : null;
-
-                    $expected = array_values(array_unique($userDn !== null ? ($folderIdsByMemberDn[$userDn] ?? []) : []));
-                    [$suggestedLinks, $grantedLinks] = $profile->folders
-                        ->partition(fn (Folder $folder): bool => (bool) $folder->pivot->suggestion);
-                    $granted = $grantedLinks->modelKeys();
-                    $suggested = $suggestedLinks->modelKeys();
-
-                    $attached = array_diff($expected, $granted, $suggested);
-                    $confirmed = array_values(array_intersect($expected, $suggested));
-                    $detached = array_diff($granted, $expected);
-                    if ($attached === [] && $confirmed === [] && $detached === []) {
-                        continue;
-                    }
-
-                    $this->log('Profile '.($profile->username ?? '#'.$profile->id)
-                        .': +'.count($attached).' -'.count($detached).' suggestions granted '.count($confirmed));
-                    $this->profilesChanged++;
-
-                    if ($this->dryRun) {
-                        continue;
-                    }
-
-                    if ($confirmed !== []) {
-                        $profile->folders()->updateExistingPivot($confirmed, ['suggestion' => false]);
-                    }
-
-                    $profile->grantedFolders()->sync($expected);
-                }
-            });
     }
 }

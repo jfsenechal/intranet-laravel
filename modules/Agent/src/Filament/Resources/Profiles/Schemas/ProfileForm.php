@@ -6,9 +6,9 @@ namespace AcMarche\Agent\Filament\Resources\Profiles\Schemas;
 
 use AcMarche\Agent\Filament\Forms\Components\FolderBrowser;
 use AcMarche\Agent\Models\Profile;
+use AcMarche\Agent\Models\SharedMailbox;
 use AcMarche\Hrm\Models\Employee;
 use AcMarche\Security\Models\Module;
-use AcMarche\Security\Repository\LdapRepository;
 use AcMarche\Security\Repository\UserRepository;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Select;
@@ -58,10 +58,18 @@ final class ProfileForm
                             Toggle::make('no_mail')
                                 ->label('Pas de mail professionnel nécessaire')
                                 ->helperText('Cet agent ne nécessite pas d’adresse e-mail personnelle.'),
-                            CheckboxList::make('emails')
-                                ->label('Mailboxes partagées')
-                                ->options(fn (?Profile $record): array => self::mailboxOptions($record))
-                                ->allowHtml()
+                            CheckboxList::make('suggestedMailboxes')
+                                ->label('Mailboxes partagées à ajouter dans l\'Active Directory')
+                                ->helperText('Suggestion pour l\'informatique : elle reste affichée sur la fiche jusqu\'à ce que l\'adresse du compte soit ajoutée à la liste dans l\'Active Directory.')
+                                ->options(fn (): array => SharedMailbox::query()->orderBy('email')->pluck('email', 'id')->all())
+                                ->descriptions(fn (?Profile $record): array => $record?->grantedMailboxes
+                                    ->mapWithKeys(fn (SharedMailbox $mailbox): array => [$mailbox->id => 'Déjà membre dans l\'Active Directory'])
+                                    ->all() ?? [])
+                                ->afterStateHydrated(fn (CheckboxList $component, ?Profile $record) => $component->state(
+                                    $record?->suggestedMailboxes->modelKeys() ?? []
+                                ))
+                                ->dehydrated(false)
+                                ->saveRelationshipsUsing(fn (Profile $record, ?array $state) => $record->syncSuggestedMailboxes($state ?? []))
                                 ->columns(2)
                                 ->searchable(),
                         ]),
@@ -165,27 +173,6 @@ final class ProfileForm
                     ->persistStepInQueryString()
                     ->columnSpanFull(),
             ]);
-    }
-
-    /**
-     * The shared mailboxes from the LDAP, plus the ones saved on the profile that no longer exist there,
-     * so they stay visible and can be unchecked instead of failing the CheckboxList validation.
-     *
-     * @return array<string, string>
-     */
-    private static function mailboxOptions(?Profile $profile): array
-    {
-        $options = array_map(e(...), LdapRepository::listsAsOptions());
-
-        foreach ($profile?->emails ?? [] as $email) {
-            if (! is_string($email) || $email === '' || array_key_exists($email, $options)) {
-                continue;
-            }
-
-            $options[$email] = e($email).' <span class="text-sm text-danger-600 dark:text-danger-400">(n\'existe plus dans le LDAP)</span>';
-        }
-
-        return $options;
     }
 
     /**

@@ -21,7 +21,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property int $id
  * @property string $last_name
  * @property string $first_name
- * @property list<string> $emails
+ * @property list<string> $emails mailboxes ticked by hand before agent:sync-mailboxes, no longer read: see sharedMailboxes()
  * @property list<string|int|null>|null $supervisors HRM employee ids
  * @property string|null $location
  * @property string|null $notes
@@ -40,6 +40,9 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property-read \Illuminate\Database\Eloquent\Collection<int, Folder> $folders
  * @property-read \Illuminate\Database\Eloquent\Collection<int, Folder> $grantedFolders
  * @property-read \Illuminate\Database\Eloquent\Collection<int, Folder> $suggestedFolders
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, SharedMailbox> $sharedMailboxes
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, SharedMailbox> $grantedMailboxes
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, SharedMailbox> $suggestedMailboxes
  * @property-read \Illuminate\Database\Eloquent\Collection<int, History> $histories
  * @property-read \Illuminate\Database\Eloquent\Collection<int, Share> $shares
  */
@@ -186,6 +189,53 @@ final class Profile extends Model
     }
 
     /**
+     * Every shared mailbox linked to the profile: the mail lists of the directory its address
+     * is a member of, written by agent:sync-mailboxes (suggestion = false), and the ones an
+     * agent admin suggests adding it to (suggestion = true).
+     *
+     * @return BelongsToMany<SharedMailbox>
+     */
+    public function sharedMailboxes(): BelongsToMany
+    {
+        return $this->belongsToMany(SharedMailbox::class, 'profile_shared_mailbox')
+            ->withPivot('suggestion');
+    }
+
+    /**
+     * @return BelongsToMany<SharedMailbox>
+     */
+    public function grantedMailboxes(): BelongsToMany
+    {
+        return $this->belongsToMany(SharedMailbox::class, 'profile_shared_mailbox')
+            ->withPivotValue('suggestion', false);
+    }
+
+    /**
+     * @return BelongsToMany<SharedMailbox>
+     */
+    public function suggestedMailboxes(): BelongsToMany
+    {
+        return $this->belongsToMany(SharedMailbox::class, 'profile_shared_mailbox')
+            ->withPivotValue('suggestion', true);
+    }
+
+    /**
+     * Replaces the suggestions with the given mailboxes, skipping those the account already
+     * has in Active Directory: they cannot be linked twice.
+     *
+     * @param  array<int, int|string>  $mailboxIds
+     */
+    public function syncSuggestedMailboxes(array $mailboxIds): void
+    {
+        $mailboxIds = array_values(array_diff(
+            array_unique(array_map(intval(...), $mailboxIds)),
+            $this->grantedMailboxes()->pluck('shared_mailboxes.id')->all(),
+        ));
+
+        $this->suggestedMailboxes()->sync($mailboxIds);
+    }
+
+    /**
      * @return HasMany<History>
      */
     public function histories(): HasMany
@@ -210,6 +260,7 @@ final class Profile extends Model
             $profile->phone()->delete();
             $profile->externalApplications()->detach();
             $profile->folders()->detach();
+            $profile->sharedMailboxes()->detach();
         });
     }
 

@@ -6,6 +6,7 @@ namespace AcMarche\Agent\Providers;
 
 use AcMarche\Agent\Console\Commands\PruneProfilesCommand;
 use AcMarche\Agent\Console\Commands\SyncFoldersCommand;
+use AcMarche\Agent\Console\Commands\SyncMailboxesCommand;
 use AcMarche\Agent\Documentation\Documentation;
 use AcMarche\Agent\Documentation\ImageStore;
 use AcMarche\App\Traits\ModuleServiceProviderTrait;
@@ -32,6 +33,7 @@ final class AgentServiceProvider extends ServiceProvider
             $this->commands([
                 PruneProfilesCommand::class,
                 SyncFoldersCommand::class,
+                SyncMailboxesCommand::class,
             ]);
         }
 

@@ -8,6 +8,7 @@ use AcMarche\Agent\Concerns\TracksHistoryTrait;
 use AcMarche\Agent\Filament\Resources\Profiles\ProfileResource;
 use AcMarche\Agent\Models\ExternalApplication;
 use AcMarche\Agent\Models\Folder;
+use AcMarche\Agent\Models\SharedMailbox;
 use AcMarche\Security\Models\Module;
 use Filament\Actions\ViewAction;
 use Filament\Resources\Pages\EditRecord;
@@ -57,6 +58,7 @@ final class EditProfile extends EditRecord
         $this->oldRelationIds = [
             'externalApplications' => $profile->externalApplications()->pluck('external_applications.id')->all(),
             'suggestedFolders' => $profile->suggestedFolders()->pluck('folders.id')->all(),
+            'suggestedMailboxes' => $profile->suggestedMailboxes()->pluck('shared_mailboxes.id')->all(),
         ];
 
         $this->oldRelationAttributes = [
@@ -96,6 +98,14 @@ final class EditProfile extends EditRecord
             $this->oldRelationIds['suggestedFolders'],
             $profile->suggestedFolders()->pluck('folders.id')->all(),
             static fn ($id): string => Folder::find($id)?->label() ?? "ID: {$id}",
+        );
+
+        $this->trackRelationIds(
+            $profile,
+            'mailboxes suggérées',
+            $this->oldRelationIds['suggestedMailboxes'],
+            $profile->suggestedMailboxes()->pluck('shared_mailboxes.id')->all(),
+            static fn ($id): string => SharedMailbox::find($id)?->email ?? "ID: {$id}",
         );
 
         $profile->refresh();

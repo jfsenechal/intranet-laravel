@@ -6,6 +6,7 @@ use AcMarche\App\Enums\DepartmentEnum;
 
 Schedule::command('agent:prune-profiles')->daily();
 Schedule::command('agent:sync-folders')->daily()->emailOutputOnFailure(config('agent.informatique_email'));
+Schedule::command('agent:sync-mailboxes')->daily()->emailOutputOnFailure(config('agent.informatique_email'));
 Schedule::command('intranet:sync-users')->daily();
 Schedule::command('meal-delivery:prune-absences')->daily();
 Schedule::command('hrm:expire-new-hires')->daily();

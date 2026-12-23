@@ -60,11 +60,11 @@ final class ProfilePdfExport
     }
 
     /**
-     * @return array{profile: Profile, employee: Employee|null, email: string|null, modules: Collection<int, Module>, folderPaths: list<string>, suggestedFolderPaths: list<string>}
+     * @return array{profile: Profile, employee: Employee|null, email: string|null, modules: Collection<int, Module>, folderPaths: list<string>, suggestedFolderPaths: list<string>, mailboxEmails: list<string>, suggestedMailboxEmails: list<string>}
      */
     private static function viewData(Profile $profile): array
     {
-        $profile->loadMissing(['hardware', 'phone', 'externalApplications', 'grantedFolders', 'suggestedFolders', 'user']);
+        $profile->loadMissing(['hardware', 'phone', 'externalApplications', 'grantedFolders', 'suggestedFolders', 'grantedMailboxes', 'suggestedMailboxes', 'user']);
 
         return [
             'profile' => $profile,
@@ -73,6 +73,8 @@ final class ProfilePdfExport
             'modules' => self::modules($profile),
             'folderPaths' => self::folderPaths($profile->grantedFolders),
             'suggestedFolderPaths' => self::folderPaths($profile->suggestedFolders),
+            'mailboxEmails' => $profile->grantedMailboxes->pluck('email')->sort()->values()->all(),
+            'suggestedMailboxEmails' => $profile->suggestedMailboxes->pluck('email')->sort()->values()->all(),
         ];
     }
 

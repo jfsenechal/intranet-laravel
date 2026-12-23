@@ -10,6 +10,7 @@ use AcMarche\Agent\Mail\WelcomeMail;
 use AcMarche\Agent\Models\Folder;
 use AcMarche\Agent\Models\Profile;
 use AcMarche\Agent\Models\Share;
+use AcMarche\Agent\Models\SharedMailbox;
 use AcMarche\Hrm\Filament\Resources\Contracts\Pages\ViewContract;
 use AcMarche\Hrm\Filament\Resources\Employees\Pages\ViewEmployee;
 use AcMarche\Hrm\Models\Contract;
@@ -61,15 +62,24 @@ describe('emails', function (): void {
             ->assertSee('Aucune adresse dans la LDAP');
     });
 
-    it('displays the shared mailboxes stored on the profile', function (): void {
-        $profile = Profile::factory()->create([
-            'username' => 'amartin',
-            'emails' => ['urbanisme@marche.be', 'travaux@marche.be'],
-        ]);
+    it('displays the mailboxes of the account apart from the suggested ones', function (): void {
+        Pdf::fake();
+        $profile = Profile::factory()->create(['username' => 'amartin']);
+        $profile->grantedMailboxes()->attach(SharedMailbox::query()->create(['email' => 'travaux@marche.be']));
+        $profile->suggestedMailboxes()->attach(SharedMailbox::query()->create(['email' => 'urbanisme@marche.be']));
 
         Livewire::test(ViewProfile::class, ['record' => $profile->getKey()])
-            ->assertSee('urbanisme@marche.be')
-            ->assertSee('travaux@marche.be');
+            ->assertSchemaStateSet([
+                'granted_mailboxes' => ['travaux@marche.be'],
+                'suggested_mailboxes' => ['urbanisme@marche.be'],
+            ])
+            ->callAction('exportResume');
+
+        Pdf::assertRespondedWithPdf(
+            fn (Spatie\LaravelPdf\PdfBuilder $pdf): bool => $pdf->viewData['mailboxEmails'] === ['travaux@marche.be']
+                && $pdf->viewData['suggestedMailboxEmails'] === ['urbanisme@marche.be']
+                && str_contains($pdf->getHtml(), 'urbanisme@marche.be')
+        );
     });
 });
 
@@ -260,6 +270,7 @@ describe('welcome pdf view', function (): void {
             'email' => 'agent@marche.be',
             'modules' => collect(),
             'folderPaths' => ['Data / Urbanisme'],
+            'mailboxEmails' => ['urbanisme@marche.be'],
             'password' => 'Sup3rSecret!Pass',
             'notes' => 'Arrivée le 1er septembre',
         ])->render();
@@ -269,6 +280,7 @@ describe('welcome pdf view', function (): void {
             ->toContain('Sup3rSecret!Pass')
             ->toContain('agent@marche.be')
             ->toContain('Data / Urbanisme')
+            ->toContain('urbanisme@marche.be')
             ->toContain('Arrivée le 1er septembre');
     });
 });

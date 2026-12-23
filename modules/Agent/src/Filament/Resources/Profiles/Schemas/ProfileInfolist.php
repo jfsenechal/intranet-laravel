@@ -72,8 +72,9 @@ final class ProfileInfolist
                 Section::make('Accès')
                     ->columns(2)
                     ->schema([
-                        TextEntry::make('emails')
+                        TextEntry::make('granted_mailboxes')
                             ->label('Mailboxes partagées')
+                            ->state(fn (Profile $record): array => $record->grantedMailboxes->pluck('email')->sort()->values()->all())
                             ->listWithLineBreaks()
                             ->bulleted()
                             ->copyable()
@@ -82,6 +83,14 @@ final class ProfileInfolist
                             ->label('Responsables')
                             ->state(fn (Profile $record): array => $record->supervisorNames())
                             ->listWithLineBreaks(),
+                        TextEntry::make('suggested_mailboxes')
+                            ->label('Mailboxes suggérées')
+                            ->helperText('À ajouter dans l\'Active Directory')
+                            ->state(fn (Profile $record): array => $record->suggestedMailboxes->pluck('email')->sort()->values()->all())
+                            ->badge()
+                            ->color('warning')
+                            ->visible(fn (Profile $record): bool => $record->suggestedMailboxes->isNotEmpty())
+                            ->columnSpanFull(),
                         TextEntry::make('suggested_folders')
                             ->label('Dossiers suggérés')
                             ->helperText('À ajouter dans l\'Active Directory')

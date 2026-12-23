@@ -57,9 +57,9 @@
     <section class="mb-6">
         <h3 class="font-bold text-green-700 border-b border-gray-200 pb-1 mb-2">Membre des alias emails</h3>
         <p>Cette personne recevra les mails adressés à/aux adresse(s) suivante(s) :</p>
-        @if(! empty($profile->emails))
+        @if($mailboxEmails !== [])
             <ul class="list-disc list-inside mt-2">
-                @foreach($profile->emails as $sharedEmail)
+                @foreach($mailboxEmails as $sharedEmail)
                     <li>{{ $sharedEmail }}</li>
                 @endforeach
             </ul>
