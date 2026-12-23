@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace AcMarche\Agent\Filament\Resources\Folders;
 
 use AcMarche\Agent\Filament\Resources\Folders\Pages\ListFolders;
+use AcMarche\Agent\Filament\Resources\Folders\Pages\ViewFolder;
+use AcMarche\Agent\Filament\Resources\Folders\Schemas\FolderInfolist;
 use AcMarche\Agent\Filament\Resources\Folders\Tables\FolderTables;
 use AcMarche\Agent\Models\Folder;
 use Filament\Resources\Resource;
+use Filament\Schemas\Schema;
 use Filament\Tables\Table;
 use Override;
 use UnitEnum;
@@ -45,6 +48,11 @@ final class FolderResource extends Resource
         return 'dossiers partagés';
     }
 
+    public static function infolist(Schema $schema): Schema
+    {
+        return FolderInfolist::configure($schema);
+    }
+
     public static function table(Table $table): Table
     {
         return FolderTables::configure($table);
@@ -54,6 +62,7 @@ final class FolderResource extends Resource
     {
         return [
             'index' => ListFolders::route('/'),
+            'view' => ViewFolder::route('/{record}'),
         ];
     }
 }
