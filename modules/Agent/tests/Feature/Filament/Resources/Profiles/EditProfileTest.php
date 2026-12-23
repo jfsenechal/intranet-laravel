@@ -6,7 +6,6 @@ use AcMarche\Agent\Enums\RolesEnum;
 use AcMarche\Agent\Filament\Resources\Profiles\Pages\EditProfile;
 use AcMarche\Agent\Filament\Resources\Profiles\RelationManagers\FoldersRelationManager;
 use AcMarche\Agent\Models\Folder;
-use AcMarche\Agent\Models\History;
 use AcMarche\Agent\Models\Profile;
 use AcMarche\Agent\Models\Share;
 use AcMarche\Hrm\Models\Employee;
@@ -123,19 +122,11 @@ describe('folders', function (): void {
         $this->actingAs($admin);
     });
 
-    it('records the share path of the granted folders in the history', function (): void {
-        $folder = Folder::query()->create(['name' => 'travaux_cimetieres', 'description' => 'M:\travaux\cimetieres']);
-        $profile = Profile::factory()->create(['supervisors' => [], 'username' => null, 'emails' => []]);
+    it('does not offer to edit the folders, which come from the directory', function (): void {
+        $profile = Profile::factory()->create();
 
         Livewire::test(EditProfile::class, ['record' => $profile->getKey()])
-            ->fillForm(['folders' => [$folder->id]])
-            ->call('save')
-            ->assertHasNoFormErrors();
-
-        $history = History::query()->where('profile_id', $profile->id)->where('name', 'dossiers')->sole();
-
-        expect($history->old_value)->toBe([])
-            ->and($history->new_value)->toBe(['M:\travaux\cimetieres']);
+            ->assertFormFieldDoesNotExist('folders');
     });
 
     it('lists the share path of the granted folders in the folders tab', function (): void {
@@ -146,7 +137,9 @@ describe('folders', function (): void {
         Livewire::test(FoldersRelationManager::class, ['ownerRecord' => $profile, 'pageClass' => EditProfile::class])
             ->loadTable()
             ->assertCanSeeTableRecords([$folder])
-            ->assertTableColumnStateSet('description', 'M:\travaux\cimetieres', $folder);
+            ->assertTableColumnStateSet('description', 'M:\travaux\cimetieres', $folder)
+            ->assertTableActionDoesNotExist('detach')
+            ->assertTableActionDoesNotExist('attach');
     });
 });
 

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace AcMarche\Agent\Filament\Resources\Profiles\Schemas;
 
-use AcMarche\Agent\Filament\Forms\Components\FolderBrowser;
 use AcMarche\Agent\Models\Profile;
 use AcMarche\Hrm\Models\Employee;
 use AcMarche\Security\Models\Module;
@@ -144,13 +143,6 @@ final class ProfileForm
 
                         ]),
 
-                    Step::make('Dossiers')
-                        ->icon(Heroicon::OutlinedDocumentText)
-                        ->schema([
-                            FolderBrowser::make('folders')
-                                ->label('Dossiers')
-                                ->relationship('folders'),
-                        ]),
                     Step::make('Remarques')
                         ->icon(Heroicon::OutlinedDocumentText)
                         ->schema([

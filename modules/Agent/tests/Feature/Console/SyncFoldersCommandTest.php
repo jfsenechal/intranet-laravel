@@ -5,16 +5,19 @@ declare(strict_types=1);
 use AcMarche\Agent\Ldap\FolderLdap;
 use AcMarche\Agent\Models\Folder;
 use AcMarche\Agent\Models\Profile;
+use AcMarche\Security\Ldap\UserLdap;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use LdapRecord\Laravel\Testing\DirectoryEmulator;
 
 const AC_DN = 'OU=AC,OU=MGROUPS,DC=ad,DC=marche,DC=be';
 const CPAS_DN = 'OU=CPAS,OU=MGROUPS,DC=ad,DC=marche,DC=be';
+const USERS_DN = 'OU=AC,OU=MUSERS,DC=ad,DC=marche,DC=be';
 
 beforeEach(function (): void {
     DirectoryEmulator::setup('default');
     config()->set('agent.ldap_folder_bases', [AC_DN, CPAS_DN]);
+    makeAccount('amartin', 'Martin Alice');
 });
 
 afterEach(function (): void {
@@ -31,15 +34,31 @@ function makeBranch(string $ou, string $dn): FolderLdap
     return $entry;
 }
 
-function makeGroup(string $cn, string $description, string $branchDn): FolderLdap
+/**
+ * @param  array<int, string>  $memberDns
+ */
+function makeGroup(string $cn, string $description, string $branchDn, array $memberDns = []): FolderLdap
 {
     $entry = new FolderLdap;
     $entry->objectclass = ['top', 'group'];
     $entry->cn = $cn;
     $entry->description = $description;
+    if ($memberDns !== []) {
+        $entry->member = $memberDns;
+    }
     $entry->inside($branchDn)->save();
 
     return $entry;
+}
+
+function makeAccount(string $username, string $cn): UserLdap
+{
+    $account = new UserLdap;
+    $account->samaccountname = $username;
+    $account->cn = $cn;
+    $account->inside(USERS_DN)->save();
+
+    return $account;
 }
 
 it('creates a root folder per branch with its groups as children', function (): void {
@@ -64,13 +83,13 @@ it('creates a root folder per branch with its groups as children', function (): 
 it('updates a folder whose group changed and keeps its profiles', function (): void {
     makeBranch('AC', AC_DN);
     makeBranch('CPAS', CPAS_DN);
-    $group = makeGroup('travaux_cimetieres', 'M:\travaux\cimetieres', AC_DN);
+    $account = makeAccount('jdupont', 'Dupont Jean');
+    $group = makeGroup('travaux_cimetieres', 'M:\travaux\cimetieres', AC_DN, [$account->getDn()]);
+    $profile = Profile::factory()->create(['username' => 'jdupont']);
 
     $this->artisan('agent:sync-folders')->assertSuccessful();
 
     $folder = Folder::query()->where('name', 'travaux_cimetieres')->sole();
-    $profile = Profile::factory()->create();
-    $profile->folders()->attach($folder);
 
     $group->description = 'M:\travaux\cimetieres-new';
     $group->save();
@@ -84,13 +103,14 @@ it('updates a folder whose group changed and keeps its profiles', function (): v
 it('deletes the folders gone from the directory and their profile links', function (): void {
     makeBranch('AC', AC_DN);
     makeBranch('CPAS', CPAS_DN);
-    $group = makeGroup('travaux_cimetieres', 'M:\travaux\cimetieres', AC_DN);
+    $account = makeAccount('jdupont', 'Dupont Jean');
+    $group = makeGroup('travaux_cimetieres', 'M:\travaux\cimetieres', AC_DN, [$account->getDn()]);
+    Profile::factory()->create(['username' => 'jdupont']);
 
     $this->artisan('agent:sync-folders')->assertSuccessful();
 
     $folder = Folder::query()->where('name', 'travaux_cimetieres')->sole();
-    $profile = Profile::factory()->create();
-    $profile->folders()->attach($folder);
+    expect(DB::connection('maria-agent')->table('profile_folder')->where('folder_id', $folder->id)->exists())->toBeTrue();
 
     $group->delete();
 
@@ -118,6 +138,88 @@ it('changes nothing when a branch is missing from the directory', function (): v
     $this->artisan('agent:sync-folders')->assertFailed();
 
     expect(Folder::query()->pluck('id')->all())->toBe([$legacy->id]);
+});
+
+describe('profile folders', function (): void {
+    beforeEach(function (): void {
+        makeBranch('AC', AC_DN);
+        makeBranch('CPAS', CPAS_DN);
+    });
+
+    it('gives a profile the folders of the groups its account is a member of', function (): void {
+        $account = makeAccount('jdupont', 'Dupont Jean');
+        makeGroup('travaux_cimetieres', 'M:\travaux\cimetieres', AC_DN, [$account->getDn()]);
+        makeGroup('cpas_accueil_commun', 'H:\accueil_cpas\commun', CPAS_DN, [$account->getDn()]);
+        makeGroup('pcs_commun', 'M:\pcs\commun', AC_DN, ['CN=Martin Alice,'.USERS_DN]);
+        $profile = Profile::factory()->create(['username' => 'JDupont']);
+
+        $this->artisan('agent:sync-folders')->assertSuccessful();
+
+        expect($profile->folders()->pluck('name')->sort()->values()->all())
+            ->toBe(['cpas_accueil_commun', 'travaux_cimetieres']);
+    });
+
+    it('follows a group nested in another synced group', function (): void {
+        $account = makeAccount('jdupont', 'Dupont Jean');
+        $inner = makeGroup('media_animation', 'M:\media\animation', AC_DN, [$account->getDn()]);
+        makeGroup('media_commun', 'M:\media\commun', AC_DN, [$inner->getDn()]);
+        $profile = Profile::factory()->create(['username' => 'jdupont']);
+
+        $this->artisan('agent:sync-folders')->assertSuccessful();
+
+        expect($profile->folders()->pluck('name')->sort()->values()->all())
+            ->toBe(['media_animation', 'media_commun']);
+    });
+
+    it('survives groups nested in a loop', function (): void {
+        $account = makeAccount('jdupont', 'Dupont Jean');
+        $first = makeGroup('loop_a', 'M:\loop\a', AC_DN, [$account->getDn(), 'CN=loop_b,'.AC_DN]);
+        makeGroup('loop_b', 'M:\loop\b', AC_DN, [$first->getDn()]);
+        $profile = Profile::factory()->create(['username' => 'jdupont']);
+
+        $this->artisan('agent:sync-folders')->assertSuccessful();
+
+        expect($profile->folders()->pluck('name')->sort()->values()->all())->toBe(['loop_a', 'loop_b']);
+    });
+
+    it('removes the folders of a profile no longer in their group', function (): void {
+        makeGroup('travaux_cimetieres', 'M:\travaux\cimetieres', AC_DN, ['CN=Martin Alice,'.USERS_DN]);
+        $profile = Profile::factory()->create(['username' => 'jdupont']);
+
+        $this->artisan('agent:sync-folders')->assertSuccessful();
+        $profile->folders()->attach(Folder::query()->where('name', 'travaux_cimetieres')->sole());
+
+        $this->artisan('agent:sync-folders')->assertSuccessful();
+
+        expect($profile->folders()->count())->toBe(0);
+    });
+
+    it('gives no folder to a profile without username or without account', function (): void {
+        makeGroup('travaux_cimetieres', 'M:\travaux\cimetieres', AC_DN, ['CN=Martin Alice,'.USERS_DN]);
+        $this->artisan('agent:sync-folders')->assertSuccessful();
+        $folder = Folder::query()->where('name', 'travaux_cimetieres')->sole();
+
+        $withoutUsername = Profile::factory()->create(['username' => null]);
+        $withoutAccount = Profile::factory()->create(['username' => 'gone']);
+        $withoutUsername->folders()->attach($folder);
+        $withoutAccount->folders()->attach($folder);
+
+        $this->artisan('agent:sync-folders')->assertSuccessful();
+
+        expect($withoutUsername->folders()->count())->toBe(0)
+            ->and($withoutAccount->folders()->count())->toBe(0);
+    });
+
+    it('changes nothing when no account is found in the directory', function (): void {
+        UserLdap::query()->findBy('samaccountname', 'amartin')->delete();
+        $profile = Profile::factory()->create(['username' => 'amartin']);
+        $legacy = Folder::query()->create(['name' => 'legacy']);
+        $profile->folders()->attach($legacy);
+
+        $this->artisan('agent:sync-folders')->assertFailed();
+
+        expect($profile->folders()->pluck('folders.id')->all())->toBe([$legacy->id]);
+    });
 });
 
 it('writes nothing in dry-run mode', function (): void {

@@ -5,6 +5,7 @@ declare(strict_types=1);
 use AcMarche\Agent\Filament\Resources\Folders\Pages\ListFolders;
 use AcMarche\Agent\Ldap\FolderLdap;
 use AcMarche\Agent\Models\Folder;
+use AcMarche\Security\Ldap\UserLdap;
 use App\Models\User;
 use Filament\Facades\Filament;
 use LdapRecord\Laravel\Testing\DirectoryEmulator;
@@ -18,6 +19,11 @@ beforeEach(function (): void {
     config()->set('agent.ldap_folder_bases', [SYNC_AC_DN]);
 
     $this->actingAs(User::factory()->create(['is_administrator' => true]));
+
+    $account = new UserLdap;
+    $account->samaccountname = 'amartin';
+    $account->cn = 'Martin Alice';
+    $account->inside('OU=AC,OU=MUSERS,DC=ad,DC=marche,DC=be')->save();
 });
 
 afterEach(function (): void {

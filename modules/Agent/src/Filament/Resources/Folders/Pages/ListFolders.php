@@ -32,7 +32,7 @@ final class ListFolders extends ListRecords
                 ->icon(Heroicon::OutlinedArrowPath)
                 ->requiresConfirmation()
                 ->modalHeading('Synchroniser avec l\'Active Directory ?')
-                ->modalDescription('Les dossiers dont le groupe n\'existe plus dans l\'Active Directory seront supprimés, ainsi que leurs liens vers les profils.')
+                ->modalDescription('Les dossiers dont le groupe n\'existe plus dans l\'Active Directory seront supprimés, et les dossiers de chaque profil seront remplacés par les groupes de son compte.')
                 ->action(function (): void {
                     $exitCode = Artisan::call('agent:sync-folders');
 
@@ -53,7 +53,7 @@ final class ListFolders extends ListRecords
         return Str::of($output)
             ->explode("\n")
             ->map(fn (string $line): string => mb_trim($line))
-            ->reject(fn (string $line): bool => $line === '' || Str::startsWith($line, ['Creating ', 'Updating ', 'Deleting ']))
+            ->reject(fn (string $line): bool => $line === '' || Str::startsWith($line, ['Creating ', 'Updating ', 'Deleting ', 'Profile ']))
             ->implode("\n");
     }
 }
