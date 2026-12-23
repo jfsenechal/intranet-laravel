@@ -8,6 +8,7 @@ use AcMarche\Agent\Models\Folder;
 use AcMarche\Security\Ldap\UserLdap;
 use App\Models\User;
 use Filament\Facades\Filament;
+use Illuminate\Support\Facades\Artisan;
 use LdapRecord\Laravel\Testing\DirectoryEmulator;
 use Livewire\Livewire;
 
@@ -47,6 +48,18 @@ it('syncs the folders with the directory on demand', function (): void {
         ->assertNotified('Dossiers synchronisés');
 
     expect(Folder::query()->pluck('name')->sort()->values()->all())->toBe(['AC', 'travaux_cimetieres']);
+});
+
+/**
+ * Module commands are only registered in the console: a web request that goes through
+ * Artisan::call() gets a CommandNotFoundException, which the console-run tests cannot see.
+ */
+it('syncs without going through Artisan', function (): void {
+    Artisan::spy();
+
+    Livewire::test(ListFolders::class)->callAction('sync');
+
+    Artisan::shouldNotHaveReceived('call');
 });
 
 it('reports a failed sync and changes nothing', function (): void {
