@@ -10,7 +10,7 @@ Schedule::command('meal-delivery:prune-absences')->daily();
 Schedule::command('hrm:expire-new-hires')->daily();
 Schedule::command('hrm:sync-employees')->daily();
 Schedule::command('hrm:purge')->monthly();
-Schedule::command('hrm:check-uploads')->daily()->emailOutputOnFailure(config('mail.redirect_to'));
+Schedule::command('hrm:check-uploads')->daily()->emailOutputOnFailure(config('agent.informatique_email'));
 Schedule::command('ad:remove-ineligible-subscribers')->dailyAt('04:00');
 Schedule::command('courrier:sync')->daily();
 Schedule::command('courrier:meili-indexer')->dailyAt('03:00')->withoutOverlapping();
