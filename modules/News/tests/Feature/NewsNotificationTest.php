@@ -69,6 +69,30 @@ it('sends a department news notification only to users of that department', func
     );
 });
 
+it('sends a department news notification to the users of its email domain and role holders', function (): void {
+    $cpasStaff = User::factory()->create(['email' => 'staff@cpas.marche.be']);
+    $villeRoleHolder = User::factory()->withRoles(RolesEnum::ROLE_NEWS_CPAS->value)->create(['email' => 'holder@ac.marche.be']);
+    $villeStaff = User::factory()->create(['email' => 'staff@ac.marche.be']);
+
+    notifyNews(News::factory()->create(['department' => DepartmentEnum::CPAS->value]));
+
+    Mail::assertQueued(NewsEmail::class, fn (NewsEmail $mail): bool => $mail->hasTo($cpasStaff->email));
+    Mail::assertQueued(NewsEmail::class, fn (NewsEmail $mail): bool => $mail->hasTo($villeRoleHolder->email));
+    Mail::assertNotQueued(NewsEmail::class, fn (NewsEmail $mail): bool => $mail->hasTo($villeStaff->email));
+});
+
+it('sends a ville news notification to the users of both ville email domains', function (): void {
+    $acStaff = User::factory()->create(['email' => 'staff@ac.marche.be']);
+    $marcheStaff = User::factory()->create(['email' => 'staff@marche.be']);
+    $cpasStaff = User::factory()->create(['email' => 'staff@cpas.marche.be']);
+
+    notifyNews(News::factory()->create(['department' => DepartmentEnum::VILLE->value]));
+
+    Mail::assertQueued(NewsEmail::class, fn (NewsEmail $mail): bool => $mail->hasTo($acStaff->email));
+    Mail::assertQueued(NewsEmail::class, fn (NewsEmail $mail): bool => $mail->hasTo($marcheStaff->email));
+    Mail::assertNotQueued(NewsEmail::class, fn (NewsEmail $mail): bool => $mail->hasTo($cpasStaff->email));
+});
+
 it('attaches the medias for a user who opted in to attachments', function (): void {
     User::factory()->create([
         'news_attachment' => true,

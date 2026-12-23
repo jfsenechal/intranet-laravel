@@ -26,10 +26,10 @@ enum DepartmentEnum: string implements HasColor, HasIcon, HasLabel
     }
 
     /**
-     * The departments whose news the given user may read, following the rule
-     * NewsNotification uses to pick recipients: COMMON news reaches everyone,
-     * other news only the users holding that department's role. Guests read
-     * COMMON and VILLE news, administrators and news admins read everything.
+     * The departments whose news the given user may read: COMMON news reaches
+     * everyone, other news the users belonging to that department, see
+     * includes(). NewsNotification picks its recipients the same way. Guests
+     * read COMMON and VILLE news, administrators and news admins read everything.
      *
      * @return list<string>
      */
@@ -45,7 +45,7 @@ enum DepartmentEnum: string implements HasColor, HasIcon, HasLabel
 
         $departments = [self::COMMON->value];
         foreach ([self::VILLE, self::CPAS] as $department) {
-            if ($user->hasRole($department->role()->value)) {
+            if ($department->includes($user)) {
                 $departments[] = $department->value;
             }
         }
@@ -54,8 +54,42 @@ enum DepartmentEnum: string implements HasColor, HasIcon, HasLabel
     }
 
     /**
-     * The role whose holders read and receive this department's news. COMMON
-     * news reaches everyone, so it has none.
+     * Whether the user belongs to this department: their email is on one of
+     * its domains, or they hold its role, which lets a user of the other
+     * department read its news too.
+     */
+    public function includes(User $user): bool
+    {
+        $email = mb_strtolower((string) $user->email);
+        foreach ($this->emailDomains() as $domain) {
+            if (str_ends_with($email, '@'.$domain)) {
+                return true;
+            }
+        }
+
+        $role = $this->role();
+
+        return $role instanceof RolesEnum && $user->hasRole($role->value);
+    }
+
+    /**
+     * The email domains of this department's staff. COMMON news reaches
+     * everyone, so it has none.
+     *
+     * @return list<string>
+     */
+    public function emailDomains(): array
+    {
+        return match ($this) {
+            self::COMMON => [],
+            self::CPAS => ['cpas.marche.be'],
+            self::VILLE => ['ac.marche.be', 'marche.be'],
+        };
+    }
+
+    /**
+     * The role whose holders read and receive this department's news on top of
+     * the staff of its email domains. COMMON news reaches everyone, so it has none.
      */
     public function role(): ?RolesEnum
     {

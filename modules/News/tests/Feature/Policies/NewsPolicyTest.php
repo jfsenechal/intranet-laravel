@@ -25,11 +25,39 @@ it('lets a user view common news and news of their department', function (Depart
 })->with([DepartmentEnum::COMMON, DepartmentEnum::CPAS]);
 
 it('denies a user to view news of another department', function (): void {
+    auth()->user()->update(['email' => 'jdoe@example.com']);
     auth()->user()->addRole(Role::query()->firstOrCreate(['name' => RolesEnum::ROLE_NEWS_CPAS->value]));
     $news = News::factory()->create(['department' => DepartmentEnum::VILLE->value]);
     $news->updateQuietly(['user_add' => 'other-user']);
 
     expect(auth()->user()->can('view', $news))->toBeFalse();
+});
+
+it('lets a user view the news of the department of their email domain only', function (string $email, DepartmentEnum $department, bool $allowed): void {
+    auth()->user()->update(['email' => $email]);
+    $news = News::factory()->create(['department' => $department->value]);
+    $news->updateQuietly(['user_add' => 'other-user']);
+
+    expect(auth()->user()->can('view', $news))->toBe($allowed);
+})->with([
+    'ac on ville' => ['jdoe@ac.marche.be', DepartmentEnum::VILLE, true],
+    'ac on cpas' => ['jdoe@ac.marche.be', DepartmentEnum::CPAS, false],
+    'cpas on cpas' => ['jdoe@cpas.marche.be', DepartmentEnum::CPAS, true],
+    'cpas on ville' => ['jdoe@cpas.marche.be', DepartmentEnum::VILLE, false],
+    'marche on ville' => ['jdoe@marche.be', DepartmentEnum::VILLE, true],
+    'marche on cpas' => ['jdoe@marche.be', DepartmentEnum::CPAS, false],
+    'other domain on ville' => ['jdoe@example.com', DepartmentEnum::VILLE, false],
+]);
+
+it('lets the role of the other department add its news to the email domain ones', function (): void {
+    auth()->user()->update(['email' => 'jdoe@cpas.marche.be']);
+    auth()->user()->addRole(Role::query()->firstOrCreate(['name' => RolesEnum::ROLE_NEWS_VILLE->value]));
+    $ville = News::factory()->create(['department' => DepartmentEnum::VILLE->value]);
+    $cpas = News::factory()->create(['department' => DepartmentEnum::CPAS->value]);
+    News::query()->update(['user_add' => 'other-user']);
+
+    expect(auth()->user()->can('view', $ville->fresh()))->toBeTrue()
+        ->and(auth()->user()->can('view', $cpas->fresh()))->toBeTrue();
 });
 
 it('lets the author view their own news of another department', function (): void {

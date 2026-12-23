@@ -22,7 +22,7 @@ final class NewsNotification
      * Notify the relevant users about a freshly published news.
      *
      * A "common" news reaches every user; otherwise only the users belonging to the
-     * news department are notified. Users who opted in to attachments receive the
+     * news department, by email domains or role, are notified. Users who opted in to attachments receive the
      * medias directly, others get a notice with a link to the intranet instead.
      */
     public function handle(NewsProcessed $event): void
@@ -44,21 +44,32 @@ final class NewsNotification
     }
 
     /**
-     * Resolve the users who should be notified about the given news.
+     * Resolve the users who should be notified about the given news: everyone
+     * for a common news, otherwise the users belonging to its department, see
+     * DepartmentEnum::includes().
      *
      * @return Collection<int, User>
      */
     private function recipientsFor(News $news): Collection
     {
-        $role = DepartmentEnum::tryFrom($this->departmentValue($news))?->role();
+        $department = DepartmentEnum::tryFrom($this->departmentValue($news));
+        $role = $department?->role();
 
         return User::query()
             ->whereNotNull('email')
             ->when(
                 $role instanceof RolesEnum,
-                fn (Builder $query): Builder => $query->whereHas(
-                    'roles',
-                    fn (Builder $query): Builder => $query->where('name', $role->value),
+                fn (Builder $query): Builder => $query->where(
+                    function (Builder $query) use ($department, $role): void {
+                        foreach ($department->emailDomains() as $domain) {
+                            $query->orWhere('email', 'like', '%@'.$domain);
+                        }
+
+                        $query->orWhereHas(
+                            'roles',
+                            fn (Builder $query): Builder => $query->where('name', $role->value),
+                        );
+                    },
                 ),
             )
             ->get();

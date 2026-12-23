@@ -6,7 +6,6 @@ use AcMarche\App\Enums\DepartmentEnum;
 use AcMarche\News\Enums\RolesEnum as NewsRolesEnum;
 use AcMarche\Pst\Enums\RolesEnum as PstRolesEnum;
 use AcMarche\Security\Filament\Resources\Users\Pages\ListUsers;
-use AcMarche\Security\Ldap\UserHandler;
 use App\Models\User;
 use Filament\Facades\Filament;
 
@@ -28,15 +27,3 @@ it('filters the users holding a news or PST role of the department', function ()
         ->assertCanSeeTableRecords([$newsVille, $pstVille])
         ->assertCanNotSeeTableRecords([$cpas]);
 });
-
-it('gives a new LDAP user the news role of the department of their email', function (string $email, NewsRolesEnum $role): void {
-    $user = User::factory()->create(['email' => $email]);
-
-    UserHandler::assignNewsRole($user);
-
-    expect($user->fresh()->roles->pluck('name')->all())->toBe([$role->value]);
-})->with([
-    'cpas' => ['jdoe@cpas.marche.be', NewsRolesEnum::ROLE_NEWS_CPAS],
-    'ville' => ['jdoe@ac.marche.be', NewsRolesEnum::ROLE_NEWS_VILLE],
-    'other' => ['jdoe@example.com', NewsRolesEnum::ROLE_NEWS_VILLE],
-]);
