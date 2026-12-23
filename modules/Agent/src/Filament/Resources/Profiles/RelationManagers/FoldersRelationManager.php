@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace AcMarche\Agent\Filament\Resources\Profiles\RelationManagers;
 
+use AcMarche\Agent\Models\Folder;
 use Filament\Actions\AttachAction;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DetachAction;
@@ -38,12 +39,13 @@ final class FoldersRelationManager extends RelationManager
     public function table(Table $table): Table
     {
         return $table
-            ->recordTitleAttribute('name')
-            ->defaultSort('name')
+            ->recordTitle(fn (Folder $record): string => $record->label())
+            ->defaultSort('description')
             ->columns([
-                TextColumn::make('name')
-                    ->label('Nom')
-                    ->searchable()
+                TextColumn::make('description')
+                    ->label('Chemin')
+                    ->getStateUsing(fn (Folder $record): string => $record->label())
+                    ->searchable(['description', 'name'])
                     ->sortable(),
                 TextColumn::make('parent.name')
                     ->label('Parent')
@@ -52,6 +54,8 @@ final class FoldersRelationManager extends RelationManager
             ])
             ->headerActions([
                 AttachAction::make()
+                    ->recordSelectSearchColumns(['description', 'name'])
+                    ->recordSelectOptionsQuery(fn ($query) => $query->orderBy('description'))
                     ->preloadRecordSelect()
                     ->multiple(),
             ])

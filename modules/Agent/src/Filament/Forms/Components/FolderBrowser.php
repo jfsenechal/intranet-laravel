@@ -40,38 +40,46 @@ final class FolderBrowser extends Field
 
     /**
      * Tree keyed by parent_id ("0" for roots): [parent_id => [['id' => int, 'name' => string], ...]].
+     * The name shown is the share path, see Folder::label().
      *
      * @return array<int|string, list<array{id: int, name: string}>>
      */
     public function getTree(): array
     {
         return Folder::query()
-            ->orderBy('name')
-            ->get(['id', 'parent_id', 'name'])
+            ->get(['id', 'parent_id', 'name', 'description'])
             ->groupBy(fn (Folder $folder): string => (string) ($folder->parent_id ?? 0))
             ->map(fn ($group) => $group
                 ->map(fn (Folder $folder): array => [
                     'id' => (int) $folder->id,
-                    'name' => $folder->name,
+                    'name' => $folder->label(),
                 ])
+                ->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)
                 ->values()
                 ->all())
             ->all();
     }
 
     /**
-     * Breadcrumb labels per folder id: [id => "root / child / leaf"].
+     * Label per folder id: the share path when the folder has one, e.g. "M:\travaux\cimetieres",
+     * otherwise the breadcrumb "root / child / leaf".
      *
      * @return array<int, string>
      */
     public function getBreadcrumbs(): array
     {
         $folders = Folder::query()
-            ->get(['id', 'parent_id', 'name'])
+            ->get(['id', 'parent_id', 'name', 'description'])
             ->keyBy('id');
 
         $breadcrumbs = [];
         foreach ($folders as $folder) {
+            if (filled($folder->description)) {
+                $breadcrumbs[(int) $folder->id] = $folder->description;
+
+                continue;
+            }
+
             $path = [];
             $cursor = $folder;
             while ($cursor instanceof Folder) {

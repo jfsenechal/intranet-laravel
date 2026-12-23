@@ -95,7 +95,7 @@ final class EditProfile extends EditRecord
             'dossiers',
             $this->oldRelationIds['folders'],
             $profile->folders()->pluck('folders.id')->all(),
-            static fn ($id): string => Folder::find($id)?->name ?? "ID: {$id}",
+            static fn ($id): string => Folder::find($id)?->label() ?? "ID: {$id}",
         );
 
         $profile->refresh();

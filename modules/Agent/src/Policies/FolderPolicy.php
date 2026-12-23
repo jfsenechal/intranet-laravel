@@ -21,19 +21,22 @@ final class FolderPolicy
         return $this->isAdmin($user);
     }
 
-    public function create(User $user): bool
+    /**
+     * Folders mirror the groups of Active Directory, see agent:sync-folders.
+     */
+    public function create(): bool
     {
-        return $this->isAdmin($user);
+        return false;
     }
 
-    public function update(User $user): bool
+    public function update(): bool
     {
-        return $this->isAdmin($user);
+        return false;
     }
 
-    public function delete(User $user): bool
+    public function delete(): bool
     {
-        return $this->isAdmin($user);
+        return false;
     }
 
     public function restore(): bool

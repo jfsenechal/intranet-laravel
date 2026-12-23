@@ -7,6 +7,7 @@ use AcMarche\Agent\Filament\Resources\Profiles\Pages\ViewProfile;
 use AcMarche\Agent\Mail\ProfileChangesMail;
 use AcMarche\Agent\Mail\ShareProfileMail;
 use AcMarche\Agent\Mail\WelcomeMail;
+use AcMarche\Agent\Models\Folder;
 use AcMarche\Agent\Models\Profile;
 use AcMarche\Agent\Models\Share;
 use AcMarche\Hrm\Filament\Resources\Contracts\Pages\ViewContract;
@@ -182,6 +183,25 @@ describe('export resume action', function (): void {
             fn (Spatie\LaravelPdf\PdfBuilder $pdf): bool => $pdf->viewName === 'agent::pdf.resume'
                 && ($pdf->viewData['profile'] ?? null)?->is($profile) === true
                 && str_contains($pdf->getHtml(), $profile->fullName())
+        );
+    });
+});
+
+describe('resume pdf folders', function (): void {
+    it('lists the granted folders by their share path', function (): void {
+        Pdf::fake();
+        $profile = Profile::factory()->create();
+        $profile->folders()->attach([
+            Folder::query()->create(['name' => 'travaux_cimetieres', 'description' => 'M:\travaux\cimetieres'])->id,
+            Folder::query()->create(['name' => 'AC'])->id,
+        ]);
+
+        Livewire::test(ViewProfile::class, ['record' => $profile->getKey()])
+            ->callAction('exportResume');
+
+        Pdf::assertRespondedWithPdf(
+            fn (Spatie\LaravelPdf\PdfBuilder $pdf): bool => $pdf->viewData['folderPaths'] === ['AC', 'M:\travaux\cimetieres']
+                && str_contains($pdf->getHtml(), 'M:\travaux\cimetieres')
         );
     });
 });

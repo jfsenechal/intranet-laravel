@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * @property int $id
+ * @property string|null $ldap_guid
  * @property int|null $parent_id
  * @property string $name
  * @property string|null $description
@@ -24,6 +25,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 #[Connection('maria-agent')]
 #[Fillable([
+    'ldap_guid',
     'parent_id',
     'name',
     'description',
@@ -52,5 +54,15 @@ final class Folder extends Model
     public function profiles(): BelongsToMany
     {
         return $this->belongsToMany(Profile::class, 'profile_folder');
+    }
+
+    /**
+     * What the folder is shown as: the path of the share, held in the description of the
+     * Active Directory group (e.g. "M:\travaux\cimetieres"). The branch folders (AC, CPAS,
+     * MRS) have none and keep their name.
+     */
+    public function label(): string
+    {
+        return filled($this->description) ? $this->description : $this->name;
     }
 }

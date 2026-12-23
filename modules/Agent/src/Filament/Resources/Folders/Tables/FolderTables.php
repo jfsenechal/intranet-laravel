@@ -5,9 +5,6 @@ declare(strict_types=1);
 namespace AcMarche\Agent\Filament\Resources\Folders\Tables;
 
 use AcMarche\Agent\Models\Folder;
-use Filament\Actions\BulkActionGroup;
-use Filament\Actions\DeleteBulkAction;
-use Filament\Actions\EditAction;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
@@ -53,6 +50,10 @@ final class FolderTables
                             ? $record->name
                             : str_repeat('—', $depth).' '.$record->name;
                     }),
+                TextColumn::make('description')
+                    ->label('Chemin')
+                    ->searchable()
+                    ->placeholder('—'),
                 TextColumn::make('profiles_count')
                     ->counts('profiles')
                     ->label('Profils')
@@ -69,14 +70,6 @@ final class FolderTables
                     ->relationship('parent', 'name')
                     ->searchable()
                     ->preload(),
-            ])
-            ->recordActions([
-                EditAction::make(),
-            ])
-            ->toolbarActions([
-                BulkActionGroup::make([
-                    DeleteBulkAction::make(),
-                ]),
             ]);
     }
 }

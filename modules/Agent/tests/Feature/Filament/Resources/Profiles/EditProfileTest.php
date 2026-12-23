@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 use AcMarche\Agent\Enums\RolesEnum;
 use AcMarche\Agent\Filament\Resources\Profiles\Pages\EditProfile;
+use AcMarche\Agent\Filament\Resources\Profiles\RelationManagers\FoldersRelationManager;
+use AcMarche\Agent\Models\Folder;
+use AcMarche\Agent\Models\History;
 use AcMarche\Agent\Models\Profile;
 use AcMarche\Agent\Models\Share;
 use AcMarche\Hrm\Models\Employee;
@@ -110,6 +113,40 @@ describe('supervisors', function (): void {
             ->assertHasNoFormErrors();
 
         expect($profile->refresh()->supervisors)->toEqual([$supervisor->getKey()]);
+    });
+});
+
+describe('folders', function (): void {
+    beforeEach(function (): void {
+        $admin = User::factory()->create(['is_administrator' => true]);
+        $admin->roles()->attach(Role::factory()->create(['name' => RolesEnum::ROLE_AGENT_ADMIN->value]));
+        $this->actingAs($admin);
+    });
+
+    it('records the share path of the granted folders in the history', function (): void {
+        $folder = Folder::query()->create(['name' => 'travaux_cimetieres', 'description' => 'M:\travaux\cimetieres']);
+        $profile = Profile::factory()->create(['supervisors' => [], 'username' => null, 'emails' => []]);
+
+        Livewire::test(EditProfile::class, ['record' => $profile->getKey()])
+            ->fillForm(['folders' => [$folder->id]])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $history = History::query()->where('profile_id', $profile->id)->where('name', 'dossiers')->sole();
+
+        expect($history->old_value)->toBe([])
+            ->and($history->new_value)->toBe(['M:\travaux\cimetieres']);
+    });
+
+    it('lists the share path of the granted folders in the folders tab', function (): void {
+        $folder = Folder::query()->create(['name' => 'travaux_cimetieres', 'description' => 'M:\travaux\cimetieres']);
+        $profile = Profile::factory()->create();
+        $profile->folders()->attach($folder);
+
+        Livewire::test(FoldersRelationManager::class, ['ownerRecord' => $profile, 'pageClass' => EditProfile::class])
+            ->loadTable()
+            ->assertCanSeeTableRecords([$folder])
+            ->assertTableColumnStateSet('description', 'M:\travaux\cimetieres', $folder);
     });
 });
 

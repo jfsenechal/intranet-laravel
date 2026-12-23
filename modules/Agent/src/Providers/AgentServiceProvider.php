@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace AcMarche\Agent\Providers;
 
 use AcMarche\Agent\Console\Commands\PruneProfilesCommand;
-use AcMarche\App\Traits\ModuleServiceProviderTrait;
+use AcMarche\Agent\Console\Commands\SyncFoldersCommand;
 use AcMarche\Agent\Documentation\Documentation;
 use AcMarche\Agent\Documentation\ImageStore;
+use AcMarche\App\Traits\ModuleServiceProviderTrait;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\ServiceProvider;
 
@@ -30,6 +31,7 @@ final class AgentServiceProvider extends ServiceProvider
         if ($this->app->runningInConsole()) {
             $this->commands([
                 PruneProfilesCommand::class,
+                SyncFoldersCommand::class,
             ]);
         }
 

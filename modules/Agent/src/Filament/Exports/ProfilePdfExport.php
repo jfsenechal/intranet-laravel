@@ -103,31 +103,17 @@ final class ProfilePdfExport
     }
 
     /**
-     * Full breadcrumb of every folder granted to the profile, e.g. "Data / Urbanisme / Permis".
+     * Share path of every folder granted to the profile, e.g. "M:\travaux\cimetieres", see Folder::label().
      *
      * @return list<string>
      */
     private static function folderPaths(Profile $profile): array
     {
-        $all = Folder::query()->get(['id', 'parent_id', 'name'])->keyBy('id');
-
-        $paths = $profile->folders
-            ->map(function (Folder $folder) use ($all): string {
-                $segments = [];
-                $cursor = $all->get($folder->id) ?? $folder;
-
-                while ($cursor instanceof Folder) {
-                    array_unshift($segments, $cursor->name);
-                    $cursor = $cursor->parent_id !== null ? $all->get($cursor->parent_id) : null;
-                }
-
-                return implode(' / ', $segments);
-            })
-            ->sort()
+        return $profile->folders
+            ->map(fn (Folder $folder): string => $folder->label())
+            ->sort(SORT_NATURAL | SORT_FLAG_CASE)
             ->values()
             ->all();
-
-        return $paths;
     }
 
     /**
