@@ -29,6 +29,7 @@
                             <th class="px-3 py-2 text-left font-semibold">employee_id</th>
                             <th class="px-3 py-2 text-left font-semibold">Nom / Prénom (GRH)</th>
                             <th class="px-3 py-2 text-left font-semibold">Anomalie</th>
+                            <th class="px-3 py-2"></th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-gray-200 dark:divide-gray-700">
@@ -55,6 +56,11 @@
                                     @endif
                                 </td>
                                 <td class="px-3 py-2 text-danger-600 dark:text-danger-400">{{ $row['issue'] }}</td>
+                                <td class="px-3 py-2 text-right">
+                                    @if ($employee)
+                                        {{ ($this->syncNamesFromEmployeeAction)(['profile' => $profile->getKey()]) }}
+                                    @endif
+                                </td>
                             </tr>
                         @endforeach
                     </tbody>

@@ -7,6 +7,8 @@ namespace AcMarche\Agent\Filament\Pages;
 use AcMarche\Agent\Models\Profile;
 use AcMarche\Hrm\Models\Employee;
 use BackedEnum;
+use Filament\Actions\Action;
+use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
 use Override;
@@ -112,6 +114,49 @@ final class IntegrityCheck extends Page
         }
 
         return $issues;
+    }
+
+    /**
+     * Copies the last and first name of the linked HRM employee onto the profile.
+     */
+    public function syncNamesFromEmployeeAction(): Action
+    {
+        return Action::make('syncNamesFromEmployee')
+            ->label('Reprendre les noms GRH')
+            ->icon(Heroicon::OutlinedArrowPath)
+            ->size('sm')
+            ->requiresConfirmation()
+            ->modalHeading('Reprendre le nom et le prénom de la GRH')
+            ->modalDescription(function (array $arguments): string {
+                $employee = Employee::query()->find(Profile::query()->find($arguments['profile'] ?? null)?->employee_id);
+
+                return $employee instanceof Employee
+                    ? sprintf('Le profil prendra le nom « %s » et le prénom « %s ».', $employee->last_name, $employee->first_name)
+                    : 'Aucun employé GRH lié à ce profil.';
+            })
+            ->action(function (array $arguments): void {
+                $profile = Profile::query()->findOrFail($arguments['profile'] ?? null);
+                $employee = Employee::query()->find($profile->employee_id);
+
+                if (! $employee instanceof Employee) {
+                    Notification::make()
+                        ->title('Aucun employé GRH lié à ce profil.')
+                        ->danger()
+                        ->send();
+
+                    return;
+                }
+
+                $profile->update([
+                    'last_name' => $employee->last_name,
+                    'first_name' => $employee->first_name,
+                ]);
+
+                Notification::make()
+                    ->title('Nom et prénom repris de la GRH.')
+                    ->success()
+                    ->send();
+            });
     }
 
     private function normalize(?string $value): string
