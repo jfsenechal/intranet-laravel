@@ -57,13 +57,13 @@ final class CheckUploadedFilesCommand extends Command
                     ->select(['id', $field])
                     ->lazyById()
                     ->each(function (Model $record) use ($field, $disk, $check, &$checked, &$missing): void {
-                        $path = (string) $record->getAttribute($field);
+                        $path = (string)$record->getAttribute($field);
                         $checked++;
 
-                        if (! $disk->exists($path)) {
+                        if (!$disk->exists($path)) {
                             $missing[] = [
                                 class_basename($check['model']),
-                                (string) $record->getKey(),
+                                (string)$record->getKey(),
                                 $field,
                                 $check['disk'],
                                 $path,
@@ -73,11 +73,8 @@ final class CheckUploadedFilesCommand extends Command
             }
         }
 
-        $this->info("Checked {$checked} referenced file(s).");
 
         if ($missing === []) {
-            $this->info('All referenced files exist.');
-
             return SfCommand::SUCCESS;
         }
 
