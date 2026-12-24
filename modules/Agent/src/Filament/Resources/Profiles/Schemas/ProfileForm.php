@@ -60,7 +60,6 @@ final class ProfileForm
                                 ->helperText('Cet agent ne nécessite pas d’adresse e-mail personnelle.'),
                             CheckboxList::make('serviceMailboxes')
                                 ->label('Mailboxes de service')
-                                ->helperText('Gérées manuellement : l\'Active Directory ne contient pas les utilisateurs de ces mailboxes.')
                                 ->options(fn (): array => SharedMailbox::query()->where('is_service', true)->orderBy('email')->pluck('email', 'id')->all())
                                 ->afterStateHydrated(fn (CheckboxList $component, ?Profile $record) => $component->state(
                                     $record?->serviceMailboxes->modelKeys() ?? []
@@ -68,14 +67,10 @@ final class ProfileForm
                                 ->dehydrated(false)
                                 ->saveRelationshipsUsing(fn (Profile $record, ?array $state) => $record->syncServiceMailboxes($state ?? []))
                                 ->columns(2)
-                                ->searchable(),
+                               ,
                             CheckboxList::make('suggestedMailboxes')
                                 ->label('Mailboxes partagées')
-                                ->helperText('Les mailboxes dont le compte est déjà membre sont cochées et ne se modifient que dans l\'Active Directory. En cocher une autre est une suggestion pour l\'informatique : elle reste affichée sur la fiche jusqu\'à ce que l\'adresse du compte soit ajoutée à la liste dans l\'Active Directory.')
                                 ->options(fn (): array => SharedMailbox::query()->where('is_service', false)->orderBy('email')->pluck('email', 'id')->all())
-                                ->descriptions(fn (?Profile $record): array => $record?->grantedMailboxes
-                                    ->mapWithKeys(fn (SharedMailbox $mailbox): array => [$mailbox->id => 'Déjà membre dans l\'Active Directory'])
-                                    ->all() ?? [])
                                 ->afterStateHydrated(fn (CheckboxList $component, ?Profile $record) => $component->state(
                                     $record?->grantedMailboxes->concat($record->suggestedMailboxes)->modelKeys() ?? []
                                 ))
@@ -85,7 +80,7 @@ final class ProfileForm
                                 ->dehydrated(false)
                                 ->saveRelationshipsUsing(fn (Profile $record, ?array $state) => $record->syncSuggestedMailboxes($state ?? []))
                                 ->columns(2)
-                                ->searchable(),
+                               ,
                         ]),
                     Step::make('Téléphonie')
                         ->icon(Heroicon::OutlinedPhone)

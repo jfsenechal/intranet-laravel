@@ -22,7 +22,7 @@ final class SharesRelationManager extends RelationManager
     protected static string $relationship = 'shares';
 
     #[Override]
-    protected static ?string $title = 'Partages';
+    protected static ?string $title = 'Délégations';
 
     public function form(Schema $schema): Schema
     {
@@ -39,6 +39,7 @@ final class SharesRelationManager extends RelationManager
     {
         return $table
             ->recordTitleAttribute('shared_for')
+            ->description('Les personnes suivantes peuvent modifier le profil')
             ->defaultSort('created_at', 'desc')
             ->columns([
                 TextColumn::make('shared_for')
@@ -53,7 +54,7 @@ final class SharesRelationManager extends RelationManager
             ])
             ->headerActions([
                 CreateAction::make()
-                    ->mutateFormDataUsing(function (array $data): array {
+                    ->mutateDataUsing(function (array $data): array {
                         $data['shared_by'] = Auth::user()?->username ?? 'system';
 
                         return $data;
