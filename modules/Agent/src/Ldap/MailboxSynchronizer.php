@@ -135,7 +135,7 @@ final class MailboxSynchronizer
             'sharedMailboxes',
             'grantedMailboxes',
             $addressesByUsername,
-            GroupMembership::idsByMember($idsByAddress, $membersByAddress),
+            GroupMembership::viaByMember($idsByAddress, $membersByAddress),
             $this->dryRun,
             $this->log(...),
         );

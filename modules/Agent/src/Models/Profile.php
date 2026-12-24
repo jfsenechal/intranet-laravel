@@ -145,14 +145,15 @@ final class Profile extends Model
     /**
      * Every folder linked to the profile: the Active Directory groups of the account, written by
      * agent:sync-folders (suggestion = false), and the folders an agent admin suggests adding
-     * to the account (suggestion = true).
+     * to the account (suggestion = true). A folder reached through nested groups holds, in via,
+     * the ids of the folders the account is a direct member of that lead to it.
      *
      * @return BelongsToMany<Folder>
      */
     public function folders(): BelongsToMany
     {
         return $this->belongsToMany(Folder::class, 'profile_folder')
-            ->withPivot('suggestion');
+            ->withPivot('suggestion', 'via');
     }
 
     /**

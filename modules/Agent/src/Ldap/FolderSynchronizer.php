@@ -20,6 +20,8 @@ use LdapRecord\Query\Collection;
  *
  * Then the folders of every profile are set to the groups its account is a member of,
  * directly or through another synced group (see GroupMembership and ProfileLinkSynchronizer): profile folders are read-only in the panel.
+ * A folder reached through a nested group records, in the via pivot column, the groups of the
+ * account it comes through.
  * A folder an agent admin suggested (suggestion = true) is kept until the account joins the
  * group, then it becomes a regular link (suggestion = false).
  *
@@ -89,9 +91,10 @@ final class FolderSynchronizer
                 'folders',
                 'grantedFolders',
                 $userDnsByUsername,
-                GroupMembership::idsByMember($folderIdsByGroupDn, $memberDnsByGroupDn),
+                GroupMembership::viaByMember($folderIdsByGroupDn, $memberDnsByGroupDn),
                 $this->dryRun,
                 $this->log(...),
+                storeVia: true,
             );
         };
 

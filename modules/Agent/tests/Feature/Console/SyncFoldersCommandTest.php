@@ -171,6 +171,47 @@ describe('profile folders', function (): void {
             ->toBe(['media_animation', 'media_commun']);
     });
 
+    it('records the groups of the account a nested folder comes through', function (): void {
+        $account = makeAccount('jdupont', 'Dupont Jean');
+        $adl = makeGroup('adl_commun', 'M:\\adl\\commun', AC_DN, [$account->getDn()]);
+        $pcs = makeGroup('pcs_commun', 'M:\\pcs\\commun', AC_DN, [$account->getDn()]);
+        $animation = makeGroup('media_animation', 'M:\\media\\animation', AC_DN, [$adl->getDn()]);
+        $square = makeGroup('media_e_square', 'M:\\media\\e_square', AC_DN, [$adl->getDn(), $pcs->getDn()]);
+        makeGroup('media_commun', 'M:\\media\\commun', AC_DN, [$animation->getDn(), $square->getDn()]);
+        makeGroup('media_direct', 'M:\\media\\direct', AC_DN, [$account->getDn(), $adl->getDn()]);
+        $profile = Profile::factory()->create(['username' => 'jdupont']);
+
+        $this->artisan('agent:sync-folders')->assertSuccessful();
+
+        $ids = Folder::query()->pluck('id', 'name');
+        $viaByName = $profile->grantedFolders()->withPivot('via')->get()
+            ->mapWithKeys(fn (Folder $folder): array => [$folder->name => json_decode((string) $folder->pivot->via, true)])
+            ->sortKeys()
+            ->all();
+        expect($viaByName)->toBe([
+            'adl_commun' => null,
+            'media_animation' => [$ids['adl_commun']],
+            'media_commun' => [$ids['adl_commun'], $ids['pcs_commun']],
+            'media_direct' => null,
+            'media_e_square' => [$ids['adl_commun'], $ids['pcs_commun']],
+            'pcs_commun' => null,
+        ]);
+    });
+
+    it('updates the groups a folder comes through when the nesting changes', function (): void {
+        $account = makeAccount('jdupont', 'Dupont Jean');
+        $adl = makeGroup('adl_commun', 'M:\\adl\\commun', AC_DN, [$account->getDn()]);
+        $media = makeGroup('media_animation', 'M:\\media\\animation', AC_DN, [$adl->getDn()]);
+        $profile = Profile::factory()->create(['username' => 'jdupont']);
+        $this->artisan('agent:sync-folders')->assertSuccessful();
+
+        $media->member = [$adl->getDn(), $account->getDn()];
+        $media->save();
+        $this->artisan('agent:sync-folders')->assertSuccessful();
+
+        expect($profile->grantedFolders()->withPivot('via')->where('name', 'media_animation')->sole()->pivot->via)->toBeNull();
+    });
+
     it('survives groups nested in a loop', function (): void {
         $account = makeAccount('jdupont', 'Dupont Jean');
         $first = makeGroup('loop_a', 'M:\loop\a', AC_DN, [$account->getDn(), 'CN=loop_b,'.AC_DN]);

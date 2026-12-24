@@ -22,8 +22,9 @@ final class ProfileLinkSynchronizer
      *
      * @param  string  $relation  every link of the profile, with the suggestion pivot value
      * @param  string  $grantedRelation  the links that are not suggestions
-     * @param  array<string, string>  $memberKeysByUsername  lowercase username => key of the account in $idsByMember
-     * @param  array<string, list<int>>  $idsByMember
+     * @param  array<string, string>  $memberKeysByUsername  lowercase username => key of the account in $viaByMember
+     * @param  array<string, array<int, list<int>>>  $viaByMember  see GroupMembership::viaByMember()
+     * @param  bool  $storeVia  writes the groups a link comes through in the via pivot column
      * @param  Closure(string): void  $log
      * @return int the number of profiles changed
      */
@@ -31,22 +32,24 @@ final class ProfileLinkSynchronizer
         string $relation,
         string $grantedRelation,
         array $memberKeysByUsername,
-        array $idsByMember,
+        array $viaByMember,
         bool $dryRun,
         Closure $log,
+        bool $storeVia = false,
     ): int {
         $changed = 0;
 
         Profile::query()
             ->with($relation.':id')
             ->select(['id', 'username'])
-            ->chunkById(200, function (EloquentCollection $profiles) use ($relation, $grantedRelation, $memberKeysByUsername, $idsByMember, $dryRun, $log, &$changed): void {
+            ->chunkById(200, function (EloquentCollection $profiles) use ($relation, $grantedRelation, $memberKeysByUsername, $viaByMember, $dryRun, $log, $storeVia, &$changed): void {
                 foreach ($profiles as $profile) {
                     $memberKey = filled($profile->username)
                         ? ($memberKeysByUsername[mb_strtolower($profile->username)] ?? null)
                         : null;
 
-                    $expected = array_values(array_unique($memberKey !== null ? ($idsByMember[$memberKey] ?? []) : []));
+                    $expectedVia = $memberKey !== null ? ($viaByMember[$memberKey] ?? []) : [];
+                    $expected = array_keys($expectedVia);
                     [$suggestedLinks, $grantedLinks] = $profile->getRelation($relation)
                         ->partition(fn (Model $linked): bool => (bool) $linked->pivot->suggestion);
                     $granted = $grantedLinks->modelKeys();
@@ -55,7 +58,11 @@ final class ProfileLinkSynchronizer
                     $attached = array_diff($expected, $granted, $suggested);
                     $confirmed = array_values(array_intersect($expected, $suggested));
                     $detached = array_diff($granted, $expected);
-                    if ($attached === [] && $confirmed === [] && $detached === []) {
+                    $viaChanged = $storeVia && $grantedLinks->contains(
+                        fn (Model $linked): bool => isset($expectedVia[$linked->getKey()])
+                            && self::decodeVia($linked->pivot->via) !== $expectedVia[$linked->getKey()],
+                    );
+                    if ($attached === [] && $confirmed === [] && $detached === [] && ! $viaChanged) {
                         continue;
                     }
 
@@ -71,10 +78,26 @@ final class ProfileLinkSynchronizer
                         $profile->{$relation}()->updateExistingPivot($confirmed, ['suggestion' => false]);
                     }
 
-                    $profile->{$grantedRelation}()->sync($expected);
+                    $profile->{$grantedRelation}()->sync($storeVia
+                        ? array_map(fn (array $via): array => ['via' => $via === [] ? null : json_encode($via)], $expectedVia)
+                        : $expected);
                 }
             });
 
         return $changed;
+    }
+
+    /**
+     * @return list<int> the ids held in a via pivot value, empty for a direct membership
+     */
+    public static function decodeVia(mixed $via): array
+    {
+        if (blank($via)) {
+            return [];
+        }
+
+        $ids = is_array($via) ? $via : json_decode((string) $via, true);
+
+        return is_array($ids) ? array_values(array_map(intval(...), $ids)) : [];
     }
 }

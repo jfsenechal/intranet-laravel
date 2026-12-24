@@ -180,6 +180,18 @@ describe('folders', function (): void {
             ->assertTableActionDoesNotExist('detach')
             ->assertTableActionDoesNotExist('attach');
     });
+
+    it('shows the folders of the account a nested folder comes through', function (): void {
+        $profile = Profile::factory()->create();
+        $adl = Folder::query()->create(['name' => 'adl_commun', 'description' => 'M:\\adl\\commun']);
+        $media = Folder::query()->create(['name' => 'media_animation', 'description' => '\\\\media\\animation']);
+        $profile->grantedFolders()->attach([$adl->id => ['via' => null], $media->id => ['via' => json_encode([$adl->id])]]);
+
+        Livewire::test(FoldersRelationManager::class, ['ownerRecord' => $profile, 'pageClass' => EditProfile::class])
+            ->loadTable()
+            ->assertTableColumnStateSet('via', ['M:\\adl\\commun'], $media)
+            ->assertTableColumnStateSet('via', null, $adl);
+    });
 });
 
 describe('shared mailboxes', function (): void {
