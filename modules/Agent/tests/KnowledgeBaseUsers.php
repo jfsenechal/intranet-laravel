@@ -21,6 +21,8 @@ final class KnowledgeBaseUsers
             'no role' => User::factory()->create(),
             'reader' => self::withRole(RolesEnum::ROLE_KNOWLEDGE_BASE->value),
             'editor' => self::withRole(RolesEnum::ROLE_KNOWLEDGE_BASE_ADMIN->value),
+            'agent' => self::withRole(RolesEnum::ROLE_AGENT->value),
+            'agent admin' => self::withRole(RolesEnum::ROLE_AGENT_ADMIN->value),
             'administrator' => User::factory()->create(['is_administrator' => true]),
             'intranet admin role' => self::withRole(SecurityRolesEnum::INTRANET_ADMIN->value),
         };

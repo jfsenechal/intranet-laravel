@@ -27,6 +27,8 @@ it('grants read and write according to the user profile', function (string $prof
 })->with([
     'guest' => ['guest', false, false],
     'user without role' => ['no role', false, false],
+    'ROLE_AGENT' => ['agent', false, false],
+    'ROLE_AGENT_ADMIN' => ['agent admin', false, false],
     'reader' => ['reader', true, false],
     'editor' => ['editor', true, true],
     'is_administrator' => ['administrator', true, true],

@@ -23,7 +23,10 @@ final class KnowledgeBaseAccess
             return false;
         }
 
-        return self::isIntranetAdmin($user) || $user->hasOneOfThisRoles(RolesEnum::getRoles());
+        return self::isIntranetAdmin($user) || $user->hasOneOfThisRoles([
+            RolesEnum::ROLE_KNOWLEDGE_BASE->value,
+            RolesEnum::ROLE_KNOWLEDGE_BASE_ADMIN->value,
+        ]);
     }
 
     public static function canWrite(?User $user): bool
