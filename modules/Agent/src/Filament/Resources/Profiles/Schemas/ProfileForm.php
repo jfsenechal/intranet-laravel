@@ -16,6 +16,7 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Fieldset;
+use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Wizard;
 use Filament\Schemas\Components\Wizard\Step;
 use Filament\Schemas\Schema;
@@ -58,29 +59,35 @@ final class ProfileForm
                             Toggle::make('no_mail')
                                 ->label('Pas de mail professionnel nécessaire')
                                 ->helperText('Cet agent ne nécessite pas d’adresse e-mail personnelle.'),
-                            CheckboxList::make('serviceMailboxes')
-                                ->label('Mailboxes de service')
-                                ->options(fn (): array => SharedMailbox::query()->where('is_service', true)->orderBy('email')->pluck('email', 'id')->all())
-                                ->afterStateHydrated(fn (CheckboxList $component, ?Profile $record) => $component->state(
-                                    $record?->serviceMailboxes->modelKeys() ?? []
-                                ))
-                                ->dehydrated(false)
-                                ->saveRelationshipsUsing(fn (Profile $record, ?array $state) => $record->syncServiceMailboxes($state ?? []))
-                                ->columns(2)
-                               ,
-                            CheckboxList::make('suggestedMailboxes')
-                                ->label('Mailboxes partagées')
-                                ->options(fn (): array => SharedMailbox::query()->where('is_service', false)->orderBy('email')->pluck('email', 'id')->all())
-                                ->afterStateHydrated(fn (CheckboxList $component, ?Profile $record) => $component->state(
-                                    $record?->grantedMailboxes->concat($record->suggestedMailboxes)->modelKeys() ?? []
-                                ))
-                                ->disableOptionWhen(fn (string $value, ?Profile $record): bool => $record?->grantedMailboxes->contains((int) $value) ?? false)
-                                // By default a checked option that is disabled fails the validation.
-                                ->in(fn (CheckboxList $component): array => array_keys($component->getOptions()))
-                                ->dehydrated(false)
-                                ->saveRelationshipsUsing(fn (Profile $record, ?array $state) => $record->syncSuggestedMailboxes($state ?? []))
-                                ->columns(2)
-                               ,
+                            Section::make('Mailboxes (boîtes indépendantes)')
+                                ->schema([
+                                    CheckboxList::make('serviceMailboxes')
+                                        ->label('Mailboxes (Autonomes)')
+                                        ->hiddenLabel()
+                                        ->options(fn (): array => SharedMailbox::query()->where('is_service', true)->orderBy('email')->pluck('email', 'id')->all())
+                                        ->afterStateHydrated(fn (CheckboxList $component, ?Profile $record) => $component->state(
+                                            $record?->serviceMailboxes->modelKeys() ?? []
+                                        ))
+                                        ->dehydrated(false)
+                                        ->saveRelationshipsUsing(fn (Profile $record, ?array $state) => $record->syncServiceMailboxes($state ?? []))
+                                        ->columns(2),
+                                ]),
+                            Section::make('Mailboxes partagées (Listes)')
+                                ->schema([
+                                    CheckboxList::make('suggestedMailboxes')
+                                        ->label('Mailboxes (groupe)')
+                                        ->hiddenLabel()
+                                        ->options(fn (): array => SharedMailbox::query()->where('is_service', false)->orderBy('email')->pluck('email', 'id')->all())
+                                        ->afterStateHydrated(fn (CheckboxList $component, ?Profile $record) => $component->state(
+                                            $record?->grantedMailboxes->concat($record->suggestedMailboxes)->modelKeys() ?? []
+                                        ))
+                                        ->disableOptionWhen(fn (string $value, ?Profile $record): bool => $record?->grantedMailboxes->contains((int) $value) ?? false)
+                                        // By default a checked option that is disabled fails the validation.
+                                        ->in(fn (CheckboxList $component): array => array_keys($component->getOptions()))
+                                        ->dehydrated(false)
+                                        ->saveRelationshipsUsing(fn (Profile $record, ?array $state) => $record->syncSuggestedMailboxes($state ?? []))
+                                        ->columns(2),
+                                ]),
                         ]),
                     Step::make('Téléphonie')
                         ->icon(Heroicon::OutlinedPhone)
