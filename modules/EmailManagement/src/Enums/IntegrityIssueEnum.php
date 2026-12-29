@@ -45,10 +45,10 @@ enum IntegrityIssueEnum: string implements HasColor, HasDescription, HasLabel
     {
         return match ($this) {
             self::UnknownListMember => "Une liste contient une adresse de nos domaines qui n'appartient à aucun employé, citoyen ou liste.",
-            self::DisabledListMember => "Une liste contient l'adresse d'un compte désactivé dans l'annuaire.",
+            self::DisabledListMember => "Une liste contient une adresse dont le seul propriétaire est un compte désactivé dans l'annuaire.",
             self::InvalidListMember => "Une liste contient une valeur qui n'est pas une adresse mail valide.",
             self::RepeatedListMember => 'Une liste contient plusieurs fois la même adresse.',
-            self::DuplicateAddress => 'Une même adresse est portée par plusieurs employés, citoyens ou listes.',
+            self::DuplicateAddress => 'Une même adresse, alias des employés compris, est portée par plusieurs employés, citoyens ou listes, sans tenir compte des majuscules.',
             self::ListWithoutAddress => "Un groupe de l'annuaire n'a pas d'adresse mail.",
             self::UnknownDomain => "Un employé a une adresse sous un domaine qui n'est pas géré.",
             self::LoginWithoutCitoyen => 'Un login Dovecot (virtual_users) ne correspond à aucun citoyen.',
