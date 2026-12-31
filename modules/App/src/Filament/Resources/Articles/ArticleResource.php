@@ -31,9 +31,6 @@ final class ArticleResource extends Resource
     #[Override]
     protected static string|null|UnitEnum $navigationGroup = 'Administration';
 
-    #[Override]
-    protected static ?string $recordTitleAttribute = 'title';
-
     public static function getNavigationLabel(): string
     {
         return 'Articles';
