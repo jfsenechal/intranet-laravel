@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Laravel\Scout\Searchable;
 
 #[ObservedBy([DocumentObserver::class])]
 #[Connection('maria-document')]
@@ -31,6 +32,7 @@ final class Document extends Model
 {
     use HasFactory;
     use HasUserAdd;
+    use Searchable;
     use SoftDeletes;
 
     /**
@@ -39,6 +41,29 @@ final class Document extends Model
     public function category(): BelongsTo
     {
         return $this->belongsTo(Category::class);
+    }
+
+    /**
+     * Get the indexable data array for the model.
+     *
+     * @return array<string, mixed>
+     */
+    public function toSearchableArray(): array
+    {
+        return [
+            'id' => (int) $this->id,
+            'name' => $this->name,
+            'content' => strip_tags((string) $this->content),
+            'file_name' => $this->file_name,
+        ];
+    }
+
+    /**
+     * Get the name of the index associated with the model.
+     */
+    public function searchableAs(): string
+    {
+        return 'documents_index';
     }
 
     /**

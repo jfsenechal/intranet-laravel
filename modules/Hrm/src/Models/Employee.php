@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Str;
+use Laravel\Scout\Searchable;
 use Override;
 
 /**
@@ -157,6 +158,36 @@ final class Employee extends Model
 {
     use HasFactory;
     use HasUserAdd;
+    use Searchable;
+
+    /**
+     * Only the names of agents are indexed: the table also holds candidates,
+     * interns and former staff, whose existence must not leak through search.
+     *
+     * @return array<string, mixed>
+     */
+    public function toSearchableArray(): array
+    {
+        return [
+            'id' => (int) $this->id,
+            'last_name' => $this->last_name,
+            'first_name' => $this->first_name,
+            'job_title' => $this->job_title,
+        ];
+    }
+
+    /**
+     * Get the name of the index associated with the model.
+     */
+    public function searchableAs(): string
+    {
+        return 'hrm_employees_index';
+    }
+
+    public function shouldBeSearchable(): bool
+    {
+        return $this->status === StatusEnum::AGENT && ! $this->is_archived;
+    }
 
     /**
      * @return BelongsTo<PayScale>

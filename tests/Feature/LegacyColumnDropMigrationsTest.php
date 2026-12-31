@@ -55,6 +55,12 @@ function legacyColumnDropCases(): array
             ['slugname'],
             'modules/College/database/migrations/2026_08_26_120000_drop_legacy_slugname_column.php',
         ],
+        'news' => [
+            'maria-news',
+            'news',
+            ['slug'],
+            'modules/News/database/migrations/2026_12_31_095934_drop_legacy_slug_column_from_news.php',
+        ],
         'sports members' => [
             'maria-rescam',
             'sports_members',

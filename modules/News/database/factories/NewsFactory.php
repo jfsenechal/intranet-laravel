@@ -8,7 +8,6 @@ use AcMarche\News\Enums\DepartmentEnum;
 use AcMarche\News\Models\Category;
 use AcMarche\News\Models\News;
 use Illuminate\Database\Eloquent\Factories\Factory;
-use Illuminate\Support\Str;
 use Override;
 
 /**
@@ -26,11 +25,8 @@ final class NewsFactory extends Factory
      */
     public function definition(): array
     {
-        $name = fake()->words(3, asText: true);
-
         return [
-            'name' => $name,
-            'slug' => Str::slug($name),
+            'name' => fake()->words(3, asText: true),
             'content' => fake()->randomHtml(),
             'end_date' => fake()->dateTimeBetween('+1 week', '+2 weeks'),
             'department' => DepartmentEnum::COMMON->value,

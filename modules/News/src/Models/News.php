@@ -18,14 +18,12 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Prunable;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Spatie\Sluggable\HasSlug;
-use Spatie\Sluggable\SlugOptions;
+use Laravel\Scout\Searchable;
 
 #[ObservedBy([NewsObserver::class])]
 #[Connection('maria-news')]
 #[Fillable([
     'title',
-    'slug',
     'excerpt',
     'content',
     'author',
@@ -42,16 +40,9 @@ use Spatie\Sluggable\SlugOptions;
 final class News extends Model
 {
     use HasFactory;
-    use HasSlug;
     use HasUserAdd;
     use Prunable;
-
-    public function getSlugOptions(): SlugOptions
-    {
-        return SlugOptions::create()
-            ->generateSlugsFrom(['title'])
-            ->saveSlugsTo('slug');
-    }
+    use Searchable;
 
     /**
      * @return BelongsTo<Category>
@@ -71,6 +62,29 @@ final class News extends Model
             : DepartmentEnum::COMMON->value;
 
         return in_array($department, DepartmentEnum::visibleTo($user), true);
+    }
+
+    /**
+     * Get the indexable data array for the model.
+     *
+     * @return array<string, mixed>
+     */
+    public function toSearchableArray(): array
+    {
+        return [
+            'id' => (int) $this->id,
+            'name' => $this->name,
+            'excerpt' => $this->excerpt,
+            'content' => strip_tags((string) $this->content),
+        ];
+    }
+
+    /**
+     * Get the name of the index associated with the model.
+     */
+    public function searchableAs(): string
+    {
+        return 'news_index';
     }
 
     public function prunable(): Builder

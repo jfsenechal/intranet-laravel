@@ -85,6 +85,26 @@
             </div>
             @auth
                 <div class="flex items-center gap-3">
+                    <form
+                        method="GET"
+                        action="{{ \AcMarche\App\Filament\Pages\GlobalSearchPage::getUrl(panel: 'app-panel') }}"
+                        role="search"
+                        class="relative hidden md:block"
+                    >
+                        <svg xmlns="http://www.w3.org/2000/svg" class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-4.35-4.35M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0Z" />
+                        </svg>
+                        <input
+                            type="search"
+                            name="q"
+                            placeholder="Rechercher dans l'intranet"
+                            aria-label="Rechercher dans l'intranet"
+                            autocomplete="off"
+                            minlength="2"
+                            required
+                            class="w-64 rounded-lg border border-gray-300 bg-white py-2 pl-9 pr-3 text-sm text-gray-900 shadow-sm placeholder:text-gray-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                        />
+                    </form>
                     <livewire:modules-launcher />
                     <a
                         href="{{ url('/my-space') }}"
