@@ -9,6 +9,7 @@ Schedule::command('agent:sync-folders')->daily()->emailOutputOnFailure(config('a
 Schedule::command('agent:sync-mailboxes')->daily()->emailOutputOnFailure(config('agent.informatique_email'));
 Schedule::command('intranet:sync-users')->daily();
 Schedule::command('meal-delivery:prune-absences')->daily();
+Schedule::command('guichet-hdv:archive-old-tickets')->daily();
 Schedule::command('hrm:expire-new-hires')->daily();
 Schedule::command('hrm:sync-employees')->daily();
 Schedule::command('hrm:purge')->monthly();

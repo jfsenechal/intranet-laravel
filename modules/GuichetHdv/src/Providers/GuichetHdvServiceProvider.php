@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace AcMarche\GuichetHdv\Providers;
 
 use AcMarche\App\Traits\ModuleServiceProviderTrait;
+use AcMarche\GuichetHdv\Console\Commands\ArchiveOldTicketsCommand;
 use Illuminate\Support\ServiceProvider;
 
 final class GuichetHdvServiceProvider extends ServiceProvider
@@ -20,6 +21,11 @@ final class GuichetHdvServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        if ($this->app->runningInConsole()) {
+            $this->commands([
+                ArchiveOldTicketsCommand::class,
+            ]);
+        }
         $this->bootModule();
     }
 
