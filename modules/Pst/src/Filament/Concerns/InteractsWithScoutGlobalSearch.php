@@ -15,7 +15,7 @@ use Meilisearch\Exceptions\ApiException;
  *
  * When the Meilisearch index does not exist yet (never imported, or flushed),
  * it falls back to Filament's default database search instead of crashing the
- * global search bar. Run `php artisan pst:meili` to (re)create the indexes.
+ * global search bar. Run `php artisan app:scout-import` to (re)create the indexes.
  */
 trait InteractsWithScoutGlobalSearch
 {
