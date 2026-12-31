@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace AcMarche\App\Providers;
 
+use AcMarche\App\Console\Commands\ScoutImportCommand;
 use AcMarche\App\Sms\InforiusClient;
 use AcMarche\App\Traits\HooksTrait;
 use AcMarche\App\Traits\ModuleServiceProviderTrait;
@@ -26,6 +27,12 @@ final class AppServiceProvider extends ServiceProvider
         $this->bootModule();
         $this->buttonListModules();
         $this->globalSearchBox();
+
+        if ($this->app->runningInConsole()) {
+            $this->commands([
+                ScoutImportCommand::class,
+            ]);
+        }
     }
 
     protected function moduleName(): string

@@ -16,6 +16,8 @@ Schedule::command('hrm:check-uploads')->daily()->emailOutputOnFailure(config('ag
 Schedule::command('ad:remove-ineligible-subscribers')->dailyAt('04:00');
 Schedule::command('courrier:sync')->daily();
 Schedule::command('courrier:meili-indexer')->dailyAt('03:00')->withoutOverlapping();
+// After the nightly user and employee syncs, which may bypass the Scout observers.
+Schedule::command('app:scout-import')->dailyAt('05:00')->withoutOverlapping()->emailOutputOnFailure(config('agent.informatique_email'));
 Schedule::command('cpas-library:reminder')->dailyAt('01:00');
 Schedule::command('cpas-library:remove-expired')->dailyAt('01:00');
 Schedule::command('cpas-library:resume')->weeklyOn(1, '01:00');
