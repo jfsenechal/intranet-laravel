@@ -60,6 +60,7 @@ final class TicketTables
                     ->falseIcon(null)
                     ->boolean(),
             ])
+            ->filtersFormColumns(2)
             ->filters([
                 TernaryFilter::make('archive')
                     ->label('Archivé')
