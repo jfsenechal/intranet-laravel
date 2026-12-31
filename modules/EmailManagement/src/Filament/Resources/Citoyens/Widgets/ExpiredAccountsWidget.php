@@ -20,8 +20,8 @@ final class ExpiredAccountsWidget extends TableWidget
     public function table(Table $table): Table
     {
         return $table
-            ->query(fn (): Builder => CitoyenRepository::getExpiredQuery()->orderBy('last_connection', 'asc'))
-            ->defaultPaginationPageOption(20)
+            ->query(fn (): Builder => CitoyenRepository::getExpiredQuery()->orderBy('last_connection', 'desc'))
+            ->defaultPaginationPageOption(50)
             ->heading(fn (): string => CitoyenRepository::getExpiredQuery()->count().' comptes à supprimer')
             ->description('Comptes dont la dernière connexion date de plus de 2 ans ou sans aucune connexion.')
             ->columns([
