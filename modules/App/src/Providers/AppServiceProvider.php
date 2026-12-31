@@ -7,7 +7,6 @@ namespace AcMarche\App\Providers;
 use AcMarche\App\Sms\InforiusClient;
 use AcMarche\App\Traits\HooksTrait;
 use AcMarche\App\Traits\ModuleServiceProviderTrait;
-use Filament\Panel;
 use Illuminate\Support\ServiceProvider;
 
 final class AppServiceProvider extends ServiceProvider
@@ -20,17 +19,13 @@ final class AppServiceProvider extends ServiceProvider
         $this->registerModuleConfig();
 
         $this->app->scoped(InforiusClient::class, fn (): InforiusClient => InforiusClient::fromConfig());
-
-        Panel::configureUsing(function (Panel $panel): void {
-            if ($panel->getId() !== 'admin') {
-            }
-        });
     }
 
     public function boot(): void
     {
         $this->bootModule();
         $this->buttonListModules();
+        $this->globalSearchBox();
     }
 
     protected function moduleName(): string
