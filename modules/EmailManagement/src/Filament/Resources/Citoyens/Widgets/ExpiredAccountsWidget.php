@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace AcMarche\EmailManagement\Filament\Resources\Citoyens\Widgets;
 
+use AcMarche\EmailManagement\Filament\Resources\Citoyens\CitoyenResource;
+use AcMarche\EmailManagement\Models\Citoyen;
 use AcMarche\EmailManagement\Repository\CitoyenRepository;
 use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\TextColumn;
@@ -18,9 +20,9 @@ final class ExpiredAccountsWidget extends TableWidget
     public function table(Table $table): Table
     {
         return $table
-            ->query(fn(): Builder => CitoyenRepository::getExpiredQuery()->orderBy('last_connection', 'desc'))
+            ->query(fn (): Builder => CitoyenRepository::getExpiredQuery()->orderBy('last_connection', 'desc'))
             ->defaultPaginationPageOption(50)
-            ->heading(fn(): string => CitoyenRepository::getExpiredQuery()->count().' comptes à supprimer')
+            ->heading(fn (): string => CitoyenRepository::getExpiredQuery()->count().' comptes à supprimer')
             ->description('Comptes dont la dernière connexion date de plus de 2 ans ou sans aucune connexion.')
             ->columns([
                 TextColumn::make('mail')
@@ -37,9 +39,10 @@ final class ExpiredAccountsWidget extends TableWidget
                     ->date()
                     ->placeholder('Jamais'),
             ])
-            ->recordAction(ViewAction::make())
+            ->recordUrl(fn (Citoyen $record): string => CitoyenResource::getUrl('view', ['record' => $record]))
             ->recordActions([
-                ViewAction::make(),
+                ViewAction::make()
+                    ->url(fn (Citoyen $record): string => CitoyenResource::getUrl('view', ['record' => $record])),
             ]);
     }
 }

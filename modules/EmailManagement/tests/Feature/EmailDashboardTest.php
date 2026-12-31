@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 use AcMarche\EmailManagement\Enums\RolesEnum;
 use AcMarche\EmailManagement\Filament\Pages\EmailDashboard;
+use AcMarche\EmailManagement\Filament\Resources\Citoyens\CitoyenResource;
 use AcMarche\EmailManagement\Filament\Resources\Citoyens\Widgets\ExpiredAccountsWidget;
 use AcMarche\EmailManagement\Models\Citoyen;
-use AcMarche\EmailManagement\Models\VirtualUser;
 use AcMarche\Security\Models\Role;
 use App\Models\User;
 use Filament\Actions\Testing\TestAction;
@@ -48,28 +48,11 @@ it('lists the accounts unused for two years or never used', function (): void {
         ->assertSee('2 comptes à supprimer');
 });
 
-it('deletes an expired account and its login from the widget', function (): void {
-    $expired = Citoyen::factory()->create(['last_connection' => now()->subYears(3)]);
-    $other = Citoyen::factory()->create(['last_connection' => null]);
-
-    livewire(ExpiredAccountsWidget::class)
-        ->loadTable()
-        ->callAction(TestAction::make('delete')->table($expired))
-        ->assertNotified()
-        ->assertCanNotSeeTableRecords([$expired])
-        ->assertCanSeeTableRecords([$other]);
-
-    expect(Citoyen::query()->find($expired->id))->toBeNull()
-        ->and(VirtualUser::query()->where('username', $expired->mail)->exists())->toBeFalse()
-        ->and(VirtualUser::query()->where('username', $other->mail)->exists())->toBeTrue();
-});
-
-it('hides the delete action from a user without ROLE_EMAIL_ADMIN', function (): void {
+it('links each expired account to its citizen view page', function (): void {
     $expired = Citoyen::factory()->create(['last_connection' => null]);
 
-    $this->actingAs(User::factory()->create(['is_administrator' => false]));
-
     livewire(ExpiredAccountsWidget::class)
         ->loadTable()
-        ->assertActionHidden(TestAction::make('delete')->table($expired));
+        ->assertActionVisible(TestAction::make('view')->table($expired))
+        ->assertActionHasUrl(TestAction::make('view')->table($expired), CitoyenResource::getUrl('view', ['record' => $expired]));
 });
